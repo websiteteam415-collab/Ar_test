@@ -3,148 +3,357 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Floating AR.js Effect</title>
+  <title>3D AR Wedding Invitation</title>
+
+  <!-- A-Frame & AR.js (Webcam Passthrough Without Marker) -->
   <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
   <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar.js"></script>
 
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+
   <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      user-select: none;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { overflow: hidden; font-family: 'Plus Jakarta Sans', sans-serif; }
 
-    body {
-      overflow: hidden;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-
-    .hud {
+    /* Minimal Glassmorphic HUD */
+    .ar-hud {
       position: fixed;
-      top: 18px;
-      left: 18px;
-      right: 18px;
-      z-index: 999;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+      inset: 0;
       pointer-events: none;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 20px;
     }
 
-    .badge {
-      background: rgba(15, 23, 42, 0.78);
-      backdrop-filter: blur(8px);
-      color: #f8fafc;
-      padding: 8px 14px;
+    .ar-badge {
+      align-self: center;
+      background: rgba(20, 16, 12, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(212, 175, 55, 0.45);
+      color: #f8eed8;
+      padding: 10px 20px;
       border-radius: 999px;
       font-size: 13px;
-      border: 1px solid rgba(255, 255, 255, 0.16);
+      letter-spacing: 0.3px;
+      text-align: center;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.25);
     }
 
-    .toggle-btn {
+    .ar-controls {
       pointer-events: auto;
-      background: rgba(15, 23, 42, 0.85);
-      backdrop-filter: blur(8px);
-      color: #fff;
-      border: 1px solid rgba(255, 255, 255, 0.22);
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .ar-btn {
+      background: rgba(255, 250, 240, 0.92);
+      color: #2c1e16;
+      border: 1px solid #d4af37;
+      padding: 11px 20px;
       border-radius: 999px;
-      padding: 9px 15px;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
+      transition: transform 0.2s ease;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.25);
+    }
+
+    .ar-btn:active { transform: scale(0.95); }
+    .ar-btn.primary {
+      background: linear-gradient(135deg, #d4af37, #b5892e);
+      color: #fff;
+      border: none;
     }
   </style>
+
+  <script>
+    // Touch Drag-to-Rotate & Pinch-to-Zoom Component
+    AFRAME.registerComponent('touch-manipulate', {
+      init: function () {
+        this.isDragging = false;
+        this.prevX = 0;
+        this.prevY = 0;
+        this.initialPinchDist = null;
+        this.initialScale = 1;
+
+        window.addEventListener('touchstart', (e) => {
+          if (e.touches.length === 1) {
+            this.isDragging = true;
+            this.prevX = e.touches[0].clientX;
+            this.prevY = e.touches[0].clientY;
+          } else if (e.touches.length === 2) {
+            this.isDragging = false;
+            this.initialPinchDist = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+            this.initialScale = this.el.object3D.scale.x;
+          }
+        });
+
+        window.addEventListener('touchmove', (e) => {
+          if (this.isDragging && e.touches.length === 1) {
+            const dx = e.touches[0].clientX - this.prevX;
+            const dy = e.touches[0].clientY - this.prevY;
+            this.el.object3D.rotation.y += dx * 0.01;
+            this.el.object3D.rotation.x += dy * 0.008;
+            this.prevX = e.touches[0].clientX;
+            this.prevY = e.touches[0].clientY;
+          } else if (e.touches.length === 2 && this.initialPinchDist) {
+            const dist = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+            const scale = Math.min(Math.max(this.initialScale * (dist / this.initialPinchDist), 0.5), 2.2);
+            this.el.object3D.scale.set(scale, scale, scale);
+          }
+        });
+
+        window.addEventListener('touchend', () => {
+          this.isDragging = false;
+          this.initialPinchDist = null;
+        });
+      }
+    });
+
+    // Floating Golden Sparkles
+    AFRAME.registerComponent('floating-sparkles', {
+      init: function () {
+        const colors = ['#d4af37', '#fff2cc', '#f3c6c6'];
+        for (let i = 0; i < 20; i++) {
+          const dot = document.createElement('a-sphere');
+          const x = (Math.random() - 0.5) * 2.4;
+          const y = (Math.random() - 0.3) * 1.8;
+          const z = (Math.random() - 0.5) * 1.4;
+          const radius = Math.random() * 0.02 + 0.008;
+
+          dot.setAttribute('position', `${x} ${y} ${z}`);
+          dot.setAttribute('radius', radius);
+          dot.setAttribute('color', colors[i % colors.length]);
+          dot.setAttribute('material', 'emissive: #d4af37; emissiveIntensity: 0.65; shader: standard');
+
+          dot.setAttribute('animation', {
+            property: 'position',
+            to: `${x} ${y + 0.3} ${z}`,
+            dir: 'alternate',
+            dur: 1800 + Math.random() * 1400,
+            loop: true,
+            easing: 'easeInOutSine'
+          });
+
+          this.el.appendChild(dot);
+        }
+      }
+    });
+  </script>
 </head>
 <body>
-  <div class="hud">
-    <div class="badge">Floating AR Effect</div>
-    <button class="toggle-btn" id="btnToggle" type="button">Float: ON</button>
+
+  <!-- Screen Overlay -->
+  <div class="ar-hud">
+    <div class="ar-badge" id="statusBadge">Drag to rotate • Pinch to zoom</div>
+    <div class="ar-controls">
+      <button class="ar-btn primary" id="toggleLetterBtn">Open Invitation</button>
+      <button class="ar-btn" id="resetPosBtn">Re-center</button>
+    </div>
   </div>
 
+  <!-- Markerless AR.js Webcam Scene -->
   <a-scene
     embedded
     arjs="sourceType: webcam; debugUIEnabled: false;"
     vr-mode-ui="enabled: false"
     renderer="antialias: true; colorManagement: true;"
   >
-    <a-light type="ambient" color="#ffffff" intensity="0.75"></a-light>
-    <a-light type="directional" position="1.5 3.5 2" color="#fffbeb" intensity="1.1"></a-light>
+    <a-light type="ambient" color="#fff8ee" intensity="0.95"></a-light>
+    <a-light type="directional" color="#ffe6b3" intensity="0.85" position="1 3 2"></a-light>
 
-    <!-- Ground Shadow Reference -->
-    <a-circle
-      id="arShadow"
-      position="0 -0.82 -2.2"
-      rotation="-90 0 0"
-      radius="0.48"
-      color="#020617"
-      opacity="0.35"
-      transparent="true"
-    ></a-circle>
+    <!-- Camera with 3D Floating Card Placed Directly in Front (-2.6m) -->
+    <a-entity camera look-controls="enabled: false">
 
-    <!-- Floating 3D Object Assembly -->
-    <a-entity id="floatingObj" position="0 -0.45 -2.2" rotation="0 25 0">
-      <a-octahedron
-        radius="0.32"
-        color="#38bdf8"
-        metalness="0.35"
-        roughness="0.2"
-      ></a-octahedron>
-      <a-torus
-        position="0 0 0"
-        rotation="70 15 0"
-        radius="0.48"
-        radius-tubular="0.018"
-        color="#facc15"
-        metalness="0.7"
-        roughness="0.2"
-      ></a-torus>
+      <a-entity
+        id="cardAnchor"
+        position="0 -0.25 -2.6"
+        touch-manipulate
+      >
+        <!-- Gentle Vertical Hover Animation -->
+        <a-entity
+          id="floatingGroup"
+          animation="property: position; from: 0 -0.05 0; to: 0 0.08 0; dir: alternate; dur: 2200; loop: true; easing: easeInOutSine"
+        >
+          <a-entity floating-sparkles></a-entity>
+
+          <!-- ENVELOPE BACK -->
+          <a-box
+            position="0 0 -0.02"
+            width="1.6"
+            height="1.05"
+            depth="0.03"
+            color="#5c1a24"
+            material="roughness: 0.6; metalness: 0.1"
+          ></a-box>
+
+          <!-- Gold Frame -->
+          <a-plane position="0 0 0.001" width="1.52" height="0.97" color="#d4af37" material="metalness: 0.7; roughness: 0.3"></a-plane>
+          <a-plane position="0 0 0.002" width="1.46" height="0.91" color="#6e1f2b"></a-plane>
+
+          <!-- TOP ENVELOPE FLAP -->
+          <a-entity id="envelopeFlap" position="0 0.525 0.01" rotation="0 0 0">
+            <a-cone
+              position="0 -0.24 0"
+              rotation="0 0 180"
+              radius-bottom="0.8"
+              radius-top="0.01"
+              height="0.48"
+              segments-radial="3"
+              scale="1 1 0.04"
+              color="#7a2230"
+            ></a-cone>
+            <!-- Gold Wax Seal -->
+            <a-cylinder
+              position="0 -0.44 0.02"
+              rotation="90 0 0"
+              radius="0.11"
+              height="0.02"
+              color="#d4af37"
+              material="metalness: 0.8; roughness: 0.2"
+            ></a-cylinder>
+          </a-entity>
+
+          <!-- INNER FLOATING WEDDING LETTER -->
+          <a-entity id="letterCard" position="0 0.05 0.02">
+            <!-- Outer Gold Border -->
+            <a-box width="1.38" height="1.75" depth="0.015" color="#d4af37" material="metalness: 0.65; roughness: 0.25"></a-box>
+            <!-- Ivory Card -->
+            <a-box position="0 0 0.005" width="1.30" height="1.67" depth="0.015" color="#fffdf7"></a-box>
+
+            <!-- Interlocking 3D Wedding Rings -->
+            <a-torus
+              position="-0.045 0.75 0.04"
+              radius="0.055"
+              radius-tubular="0.009"
+              color="#d4af37"
+              material="metalness: 0.85; roughness: 0.15"
+              animation="property: rotation; to: 0 360 0; dur: 4000; loop: true; easing: linear"
+            ></a-torus>
+            <a-torus
+              position="0.045 0.75 0.04"
+              radius="0.055"
+              radius-tubular="0.009"
+              color="#e6c252"
+              material="metalness: 0.85; roughness: 0.15"
+              animation="property: rotation; to: 0 -360 0; dur: 4000; loop: true; easing: linear"
+            ></a-torus>
+
+            <!-- Typography -->
+            <a-text
+              value="TOGETHER WITH THEIR FAMILIES"
+              position="0 0.58 0.025"
+              align="center"
+              color="#9c7823"
+              width="1.65"
+              letter-spacing="2"
+            ></a-text>
+
+            <a-text
+              value="Aarav & Meera"
+              position="0 0.32 0.04"
+              align="center"
+              color="#5c1a24"
+              font="https://cdn.aframe.io/fonts/Aileron-Semibold.fnt"
+              width="3.2"
+            ></a-text>
+
+            <a-plane position="0 0.14 0.025" width="0.7" height="0.006" color="#d4af37"></a-plane>
+
+            <a-text
+              value="Request the pleasure of your company\nas they unite in marriage"
+              position="0 -0.04 0.025"
+              align="center"
+              color="#3d2b24"
+              width="1.85"
+              line-height="55"
+            ></a-text>
+
+            <a-text
+              value="SUNDAY, 14 FEBRUARY 2027\nAT 11:00 AM"
+              position="0 -0.34 0.03"
+              align="center"
+              color="#5c1a24"
+              width="2.0"
+              line-height="52"
+            ></a-text>
+
+            <a-text
+              value="The Lakeview Heritage Resort\nKumarakom, Kerala"
+              position="0 -0.60 0.025"
+              align="center"
+              color="#7a5c20"
+              width="1.75"
+              line-height="50"
+            ></a-text>
+          </a-entity>
+
+        </a-entity>
+      </a-entity>
     </a-entity>
-
-    <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
   </a-scene>
 
   <script>
-    const floatingObj = document.getElementById("floatingObj");
-    const arShadow = document.getElementById("arShadow");
-    const btnToggle = document.getElementById("btnToggle");
+    const flap = document.querySelector('#envelopeFlap');
+    const card = document.querySelector('#letterCard');
+    const cardAnchor = document.querySelector('#cardAnchor');
+    const toggleBtn = document.querySelector('#toggleLetterBtn');
+    const resetBtn = document.querySelector('#resetPosBtn');
 
-    let isFloating = true;
-    const baseY = -0.45;
-    const baseZ = -2.2;
+    let isOpen = false;
 
-    btnToggle.addEventListener("click", () => {
-      isFloating = !isFloating;
-      btnToggle.textContent = isFloating ? "Float: ON" : "Float: OFF";
-    });
-
-    function animateFloat(time) {
-      const t = time * 0.0022;
-      const obj3D = floatingObj.object3D;
-      const shadow3D = arShadow.object3D;
-
-      if (isFloating) {
-        const wave = Math.sin(t);
-        obj3D.position.y = baseY + wave * 0.14;
-        obj3D.rotation.y += 0.012;
-        obj3D.rotation.x = Math.sin(t * 0.8) * 0.14;
-        obj3D.rotation.z = Math.cos(t * 0.7) * 0.1;
-
-        // Shadow shrinks and fades slightly as the object rises
-        const shadowScale = 1 - wave * 0.16;
-        shadow3D.scale.set(shadowScale, shadowScale, 1);
-        arShadow.setAttribute("opacity", (0.35 - wave * 0.08).toFixed(3));
+    function toggleCard() {
+      isOpen = !isOpen;
+      if (isOpen) {
+        toggleBtn.textContent = 'Close Invitation';
+        flap.setAttribute('animation', {
+          property: 'rotation',
+          to: '-175 0 0',
+          dur: 850,
+          easing: 'easeOutCubic'
+        });
+        card.setAttribute('animation', {
+          property: 'position',
+          to: '0 0.65 0.14',
+          dur: 1150,
+          delay: 350,
+          easing: 'easeOutBack'
+        });
       } else {
-        obj3D.position.y += (baseY - 0.12 - obj3D.position.y) * 0.12;
-        obj3D.rotation.x *= 0.9;
-        obj3D.rotation.z *= 0.9;
+        toggleBtn.textContent = 'Open Invitation';
+        card.setAttribute('animation', {
+          property: 'position',
+          to: '0 0.05 0.02',
+          dur: 750,
+          easing: 'easeInOutCubic'
+        });
+        flap.setAttribute('animation', {
+          property: 'rotation',
+          to: '0 0 0',
+          dur: 750,
+          delay: 400,
+          easing: 'easeInOutCubic'
+        });
       }
-
-      obj3D.position.z = baseZ;
-      requestAnimationFrame(animateFloat);
     }
 
-    requestAnimationFrame(animateFloat);
+    toggleBtn.addEventListener('click', toggleCard);
+
+    resetBtn.addEventListener('click', () => {
+      cardAnchor.object3D.rotation.set(0, 0, 0);
+      cardAnchor.object3D.scale.set(1, 1, 1);
+    });
   </script>
 </body>
 </html>
