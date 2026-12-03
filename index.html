@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Floating AR.js Effect</title>
+  <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+  <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    .hud {
+      position: fixed;
+      top: 18px;
+      left: 18px;
+      right: 18px;
+      z-index: 999;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+    }
+
+    .badge {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(8px);
+      color: #f8fafc;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+
+    .toggle-btn {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(8px);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+      padding: 9px 15px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div class="badge">Floating AR Effect</div>
+    <button class="toggle-btn" id="btnToggle" type="button">Float: ON</button>
+  </div>
+
+  <a-scene
+    embedded
+    arjs="sourceType: webcam; debugUIEnabled: false;"
+    vr-mode-ui="enabled: false"
+    renderer="antialias: true; colorManagement: true;"
+  >
+    <a-light type="ambient" color="#ffffff" intensity="0.75"></a-light>
+    <a-light type="directional" position="1.5 3.5 2" color="#fffbeb" intensity="1.1"></a-light>
+
+    <!-- Ground Shadow Reference -->
+    <a-circle
+      id="arShadow"
+      position="0 -0.82 -2.2"
+      rotation="-90 0 0"
+      radius="0.48"
+      color="#020617"
+      opacity="0.35"
+      transparent="true"
+    ></a-circle>
+
+    <!-- Floating 3D Object Assembly -->
+    <a-entity id="floatingObj" position="0 -0.45 -2.2" rotation="0 25 0">
+      <a-octahedron
+        radius="0.32"
+        color="#38bdf8"
+        metalness="0.35"
+        roughness="0.2"
+      ></a-octahedron>
+      <a-torus
+        position="0 0 0"
+        rotation="70 15 0"
+        radius="0.48"
+        radius-tubular="0.018"
+        color="#facc15"
+        metalness="0.7"
+        roughness="0.2"
+      ></a-torus>
+    </a-entity>
+
+    <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+  </a-scene>
+
+  <script>
+    const floatingObj = document.getElementById("floatingObj");
+    const arShadow = document.getElementById("arShadow");
+    const btnToggle = document.getElementById("btnToggle");
+
+    let isFloating = true;
+    const baseY = -0.45;
+    const baseZ = -2.2;
+
+    btnToggle.addEventListener("click", () => {
+      isFloating = !isFloating;
+      btnToggle.textContent = isFloating ? "Float: ON" : "Float: OFF";
+    });
+
+    function animateFloat(time) {
+      const t = time * 0.0022;
+      const obj3D = floatingObj.object3D;
+      const shadow3D = arShadow.object3D;
+
+      if (isFloating) {
+        const wave = Math.sin(t);
+        obj3D.position.y = baseY + wave * 0.14;
+        obj3D.rotation.y += 0.012;
+        obj3D.rotation.x = Math.sin(t * 0.8) * 0.14;
+        obj3D.rotation.z = Math.cos(t * 0.7) * 0.1;
+
+        // Shadow shrinks and fades slightly as the object rises
+        const shadowScale = 1 - wave * 0.16;
+        shadow3D.scale.set(shadowScale, shadowScale, 1);
+        arShadow.setAttribute("opacity", (0.35 - wave * 0.08).toFixed(3));
+      } else {
+        obj3D.position.y += (baseY - 0.12 - obj3D.position.y) * 0.12;
+        obj3D.rotation.x *= 0.9;
+        obj3D.rotation.z *= 0.9;
+      }
+
+      obj3D.position.z = baseZ;
+      requestAnimationFrame(animateFloat);
+    }
+
+    requestAnimationFrame(animateFloat);
+  </script>
+</body>
+</html>
