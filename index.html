@@ -1,1120 +1,359 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Inferno AR — 3D Devil Horns Face Tracking</title>
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts: Inter -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    
-    <!-- Import Map for Three.js & MediaPipe Tasks Vision -->
-    <script type="importmap">
-        {
-            "imports": {
-                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-                "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs"
-            }
-        }
-    </script>
-
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: #09090b;
-            color: #fafafa;
-            overflow: hidden;
-            touch-action: manipulation;
-        }
-        /* Custom Range Slider Styling */
-        input[type="range"] {
-            -webkit-appearance: none;
-            appearance: none;
-            background: rgba(255, 255, 255, 0.15);
-            height: 6px;
-            border-radius: 9999px;
-            outline: none;
-        }
-        input[type="range"]::-webkit-slider-thumb {
-            -webkit-appearance: none;
-            appearance: none;
-            width: 18px;
-            height: 18px;
-            border-radius: 50%;
-            background: #ef4444;
-            cursor: pointer;
-            border: 2px solid #ffffff;
-            box-shadow: 0 0 10px rgba(239, 68, 68, 0.8);
-            transition: transform 0.15s ease;
-        }
-        input[type="range"]::-webkit-slider-thumb:hover {
-            transform: scale(1.15);
-        }
-        .glass-panel {
-            background: rgba(15, 15, 20, 0.76);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-        }
-        @keyframes pulseGlow {
-            0%, 100% { box-shadow: 0 0 20px rgba(239, 68, 68, 0.4); }
-            50% { box-shadow: 0 0 35px rgba(239, 68, 68, 0.8); }
-        }
-        .animate-glow {
-            animation: pulseGlow 2.5s infinite ease-in-out;
-        }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Markerless AR Pop-Up Wedding Card</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background-color: #111;
+    }
+    #ui-container {
+      position: fixed;
+      bottom: 30px;
+      left: 0;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      z-index: 10;
+      pointer-events: none;
+    }
+    #instructions {
+      background: rgba(0, 0, 0, 0.7);
+      color: #fff;
+      padding: 10px 20px;
+      border-radius: 20px;
+      font-size: 14px;
+      text-align: center;
+      backdrop-filter: blur(5px);
+    }
+    .ar-btn {
+      pointer-events: auto;
+      background: linear-gradient(135deg, #d4af37, #aa7c11);
+      color: white;
+      border: none;
+      padding: 14px 28px;
+      font-size: 16px;
+      font-weight: bold;
+      border-radius: 30px;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+      cursor: pointer;
+      display: none;
+      transition: transform 0.2s;
+    }
+    .ar-btn:active {
+      transform: scale(0.95);
+    }
+  </style>
+  <!-- Import Map for Three.js -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
-<body class="relative w-screen h-screen select-none">
+<body>
 
-    <!-- Main AR Viewport Container -->
-    <div id="ar-container" class="relative w-full h-full flex items-center justify-center bg-zinc-950 overflow-hidden">
-        <!-- Hidden Raw Webcam Video Element -->
-        <video id="webcam" class="hidden" autoplay playsinline muted></video>
-        
-        <!-- 2D Video Background Canvas -->
-        <canvas id="video-canvas" class="absolute inset-0 w-full h-full object-cover"></canvas>
-        
-        <!-- 3D Three.js Overlay Canvas -->
-        <canvas id="three-canvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+  <div id="ui-container">
+    <div id="instructions">Tap "Start AR" below to begin</div>
+    <button id="place-btn" class="ar-btn">📍 Place Invitation</button>
+    <button id="animate-btn" class="ar-btn">✨ Open / Close Card</button>
+  </div>
 
-        <!-- Subtle Vignette Overlay -->
-        <div class="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_center,transparent_55%,rgba(0,0,0,0.65)_100%)]"></div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { ARButton } from 'three/addons/webxr/ARButton.js';
 
-        <!-- Top Status Header -->
-        <header class="absolute top-0 left-0 right-0 z-20 p-3 sm:p-5 flex items-center justify-between gap-2 pointer-events-none">
-            <div class="glass-panel px-3.5 py-2 rounded-2xl flex items-center gap-3 pointer-events-auto shadow-xl">
-                <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-red-500 to-rose-700 flex items-center justify-center shadow-lg shadow-red-600/30">
-                    <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M5 3c0 5 1.5 9.5 4.5 12.5C11 17 12 19 12 21c0-2 1-4 2.5-5.5C17.5 12.5 19 8 19 3c-1.5 3.5-3.5 6-6 7.5-.6.4-1.4.4-2 0C8.5 9 6.5 6.5 5 3z"/>
-                    </svg>
-                </div>
-                <div>
-                    <h1 class="text-xs sm:text-sm font-bold tracking-tight text-white leading-none">INFERNO AR</h1>
-                    <div class="flex items-center gap-1.5 mt-1">
-                        <span id="status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                        <span id="status-text" class="text-[11px] font-medium text-zinc-300">Ready</span>
-                    </div>
-                </div>
-            </div>
+    let camera, scene, renderer;
+    let controller;
+    let reticle;
+    let hitTestSource = null;
+    let hitTestSourceRequested = false;
 
-            <!-- Top Action Buttons -->
-            <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
-                <button id="toggle-demo-btn" title="Switch between Live Camera and 3D Demo Head" class="glass-panel px-3 py-2 rounded-xl text-xs font-semibold text-zinc-200 hover:bg-white/10 transition flex items-center gap-1.5 shadow-lg">
-                    <span class="w-2 h-2 rounded-full bg-zinc-500" id="demo-dot"></span>
-                    <span>Demo Head</span>
-                </button>
-                <button id="toggle-mirror-btn" title="Mirror Video Feed" class="glass-panel px-3 py-2 rounded-xl text-xs font-semibold text-zinc-200 hover:bg-white/10 transition hidden sm:flex items-center gap-1.5 shadow-lg">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400" id="mirror-dot"></span>
-                    <span>Mirror</span>
-                </button>
-                <button id="toggle-occluder-btn" title="Toggle Head Depth Occlusion" class="glass-panel px-3 py-2 rounded-xl text-xs font-semibold text-zinc-200 hover:bg-white/10 transition hidden md:flex items-center gap-1.5 shadow-lg">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400" id="occluder-dot"></span>
-                    <span>Head Mask</span>
-                </button>
-                <button id="toggle-ui-btn" title="Hide/Show Controls" class="glass-panel p-2 rounded-xl text-zinc-200 hover:bg-white/10 transition shadow-lg">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                    </svg>
-                </button>
-            </div>
-        </header>
+    // Pop-up card groups for animation
+    let cardGroup;
+    let backFlapPivot;
+    let popUpElementsGroup;
+    let particles;
+    let isCardPlaced = false;
+    let isCardOpen = false;
+    let openProgress = 0; // 0 = closed, 1 = fully open
 
-        <!-- Diagnostic Banner (Shown only if WebGL/Camera/WASM encounters an issue) -->
-        <div id="diagnostic-banner" class="hidden absolute top-20 left-4 right-4 sm:left-auto sm:right-6 sm:max-w-md z-30 glass-panel border-red-500/40 bg-red-950/80 p-3.5 rounded-2xl shadow-2xl">
-            <div class="flex items-start gap-2.5">
-                <svg class="w-5 h-5 text-red-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                </svg>
-                <div class="flex-1 text-xs">
-                    <p id="diag-title" class="font-bold text-red-200">Camera Unavailable</p>
-                    <p id="diag-message" class="text-red-300/90 mt-0.5 leading-relaxed"></p>
-                </div>
-                <button id="close-diag-btn" class="text-red-300 hover:text-white p-0.5">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
-            </div>
-        </div>
+    const instructions = document.getElementById('instructions');
+    const placeBtn = document.getElementById('place-btn');
+    const animateBtn = document.getElementById('animate-btn');
 
-        <!-- Start / Permission Overlay (Live 3D Horns float behind this card!) -->
-        <div id="overlay-screen" class="absolute inset-0 z-30 bg-zinc-950/60 backdrop-blur-sm flex flex-col items-center justify-end sm:justify-center p-4 sm:p-6 text-center transition-opacity duration-500">
-            <div class="max-w-md w-full glass-panel p-6 sm:p-8 rounded-3xl shadow-2xl border border-white/15 flex flex-col items-center">
-                <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-red-600 via-rose-500 to-amber-500 p-0.5 mb-4 animate-glow">
-                    <div class="w-full h-full bg-zinc-950 rounded-2xl flex items-center justify-center">
-                        <svg class="w-7 h-7 text-red-500" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M4.5 2.5c.3 5.2 2.1 9.6 5.3 12.6 1.2 1.1 1.9 2.7 2.2 4.4.3-1.7 1-3.3 2.2-4.4 3.2-3 5-7.4 5.3-12.6-1.7 3.4-3.9 5.8-6.4 7.2-.7.4-1.5.4-2.2 0-2.5-1.4-4.7-3.8-6.4-7.2z"/>
-                        </svg>
-                    </div>
-                </div>
+    init();
+    animate();
 
-                <h2 id="overlay-title" class="text-xl sm:text-2xl font-extrabold text-white tracking-tight mb-2">Inferno AR Face Studio</h2>
-                <p id="overlay-desc" class="text-xs sm:text-sm text-zinc-300 leading-relaxed mb-5">
-                    Real-time 3D devil horns anchored to your head using 478-point facial tracking. Start your camera or explore in 3D Demo Mode.
-                </p>
+    function init() {
+      scene = new THREE.Scene();
 
-                <!-- Spinner (Shown during initialization) -->
-                <div id="loading-spinner" class="hidden items-center gap-3 text-red-400 text-sm font-medium mb-4">
-                    <svg class="animate-spin h-5 w-5 text-red-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                    </svg>
-                    <span id="loading-step">Initializing AI & Camera...</span>
-                </div>
+      camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 20);
 
-                <!-- Action Buttons -->
-                <div id="overlay-actions" class="w-full flex flex-col sm:flex-row gap-2.5">
-                    <button id="start-camera-btn" class="flex-1 py-3.5 px-5 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-bold text-sm shadow-lg shadow-red-600/30 transition transform active:scale-95 flex items-center justify-center gap-2">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                        </svg>
-                        <span>Start AR Camera</span>
-                    </button>
-                    <button id="start-demo-btn" class="py-3.5 px-5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-sm transition transform active:scale-95">
-                        3D Demo Mode
-                    </button>
-                </div>
-            </div>
-        </div>
+      // Lighting
+      const ambientLight = new THREE.AmbientLight(0xffffff, 1.2);
+      scene.add(ambientLight);
 
-        <!-- Bottom Customization & Capture Controls -->
-        <div id="controls-dock" class="absolute bottom-0 left-0 right-0 z-20 p-3 sm:p-5 flex flex-col items-center pointer-events-none transition-all duration-300">
-            <div class="w-full max-w-xl glass-panel rounded-3xl p-4 sm:p-5 shadow-2xl pointer-events-auto">
-                
-                <!-- Horn Style & Color Row -->
-                <div class="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-white/10">
-                    <!-- Style Presets -->
-                    <div class="flex items-center gap-1 bg-black/40 p-1 rounded-xl">
-                        <button data-style="classic" class="style-btn active px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-600 text-white shadow transition">
-                            Classic
-                        </button>
-                        <button data-style="ram" class="style-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-300 hover:text-white transition">
-                            Hell-Ram
-                        </button>
-                        <button data-style="spire" class="style-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-300 hover:text-white transition">
-                            Spire
-                        </button>
-                    </div>
+      const dirLight = new THREE.DirectionalLight(0xfff5e0, 1.5);
+      dirLight.position.set(1, 3, 2);
+      scene.add(dirLight);
 
-                    <!-- Color Swatches -->
-                    <div class="flex items-center gap-2">
-                        <button data-color="#dc2626" data-emissive="#ff2a00" class="color-btn w-7 h-7 rounded-full bg-red-600 ring-2 ring-white scale-110 transition shadow-md" title="Crimson Hellfire"></button>
-                        <button data-color="#18181b" data-emissive="#ef4444" class="color-btn w-7 h-7 rounded-full bg-zinc-900 border border-red-500/60 hover:scale-110 transition shadow-md" title="Obsidian Magma"></button>
-                        <button data-color="#7c3aed" data-emissive="#c084fc" class="color-btn w-7 h-7 rounded-full bg-violet-600 hover:scale-110 transition shadow-md" title="Abyssal Void"></button>
-                        <button data-color="#d97706" data-emissive="#fbbf24" class="color-btn w-7 h-7 rounded-full bg-amber-600 hover:scale-110 transition shadow-md" title="Solar Gold"></button>
-                        <button data-color="#059669" data-emissive="#34d399" class="color-btn w-7 h-7 rounded-full bg-emerald-600 hover:scale-110 transition shadow-md" title="Fel Emerald"></button>
-                    </div>
-                </div>
+      // WebGL Renderer with WebXR enabled
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setPixelRatio(window.devicePixelRatio);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.xr.enabled = true;
+      document.body.appendChild(renderer.domElement);
 
-                <!-- Sliders Grid -->
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 py-3.5">
-                    <!-- Size Slider -->
-                    <div class="flex flex-col gap-1.5">
-                        <div class="flex justify-between text-xs font-medium text-zinc-300">
-                            <span>Scale</span>
-                            <span id="size-val" class="text-red-400 font-semibold">1.00x</span>
-                        </div>
-                        <input id="size-slider" type="range" min="0.5" max="1.65" step="0.05" value="1.0" class="w-full">
-                    </div>
+      // Add WebXR AR Button with Hit-Test feature
+      const arButton = ARButton.createButton(renderer, {
+        requiredFeatures: ['hit-test'],
+        optionalFeatures: ['dom-overlay'],
+        domOverlay: { root: document.body }
+      });
+      document.body.appendChild(arButton);
 
-                    <!-- Curve / Sweep Slider -->
-                    <div class="flex flex-col gap-1.5">
-                        <div class="flex justify-between text-xs font-medium text-zinc-300">
-                            <span>Sweep Curve</span>
-                            <span id="curve-val" class="text-red-400 font-semibold">50%</span>
-                        </div>
-                        <input id="curve-slider" type="range" min="0.1" max="1.0" step="0.05" value="0.5" class="w-full">
-                    </div>
+      // Session Start / End Listeners
+      renderer.xr.addEventListener('sessionstart', () => {
+        instructions.textContent = 'Move your phone slowly to detect a flat surface...';
+      });
 
-                    <!-- Glow Intensity Slider -->
-                    <div class="flex flex-col gap-1.5">
-                        <div class="flex justify-between text-xs font-medium text-zinc-300">
-                            <span>Ember Glow</span>
-                            <span id="glow-val" class="text-red-400 font-semibold">40%</span>
-                        </div>
-                        <input id="glow-slider" type="range" min="0" max="2.0" step="0.1" value="0.8" class="w-full">
-                    </div>
-                </div>
+      renderer.xr.addEventListener('sessionend', () => {
+        instructions.textContent = 'AR Session Ended';
+        placeBtn.style.display = 'none';
+        animateBtn.style.display = 'none';
+        isCardPlaced = false;
+      });
 
-                <!-- Action Bar: Snapshot Button -->
-                <div class="flex items-center justify-between pt-1.5">
-                    <div id="hint-text" class="text-[11px] text-zinc-400 hidden sm:block">
-                        Move your head naturally • Tracks 3D pitch, yaw & roll
-                    </div>
-                    <button id="capture-btn" class="w-full sm:w-auto mx-auto sm:mx-0 px-6 py-2.5 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-red-600/30 transition transform active:scale-95">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-                        </svg>
-                        <span>Capture Photo</span>
-                    </button>
-                </div>
-            </div>
-        </div>
+      // Target Reticle (Ring shown on detected surfaces)
+      reticle = new THREE.Mesh(
+        new THREE.RingGeometry(0.08, 0.11, 32).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xd4af37 })
+      );
+      reticle.matrixAutoUpdate = false;
+      reticle.visible = false;
+      scene.add(reticle);
 
-        <!-- Snapshot Preview Modal -->
-        <div id="snapshot-modal" class="hidden fixed inset-0 z-40 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-            <div class="glass-panel max-w-lg w-full rounded-3xl p-5 flex flex-col items-center shadow-2xl border border-white/15">
-                <div class="w-full flex items-center justify-between mb-3">
-                    <h3 class="text-base font-bold text-white">AR Snapshot Ready</h3>
-                    <button id="close-modal-btn" class="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-zinc-300 transition">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                    </button>
-                </div>
-                
-                <div class="w-full aspect-[4/3] sm:aspect-video rounded-2xl overflow-hidden bg-black border border-white/10 mb-4 flex items-center justify-center">
-                    <img id="snapshot-img" src="" alt="AR Snapshot" class="w-full h-full object-contain">
-                </div>
+      // Build the 3D Pop-Up Card (Hidden until placed)
+      buildPopUpCard();
 
-                <div class="w-full flex gap-3">
-                    <button id="retake-btn" class="flex-1 py-3 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm transition">
-                        Discard
-                    </button>
-                    <a id="download-btn" href="#" download="inferno-ar-horns.png" class="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-semibold text-sm text-center shadow-lg shadow-red-600/25 transition">
-                        Download PNG
-                    </a>
-                </div>
-            </div>
-        </div>
+      // Place Button Click Handler
+      placeBtn.addEventListener('click', () => {
+        if (reticle.visible) {
+          cardGroup.position.setFromMatrixPosition(reticle.matrix);
+          // Face the card toward the user's camera horizontally
+          const cameraPos = new THREE.Vector3();
+          camera.getWorldPosition(cameraPos);
+          cardGroup.lookAt(cameraPos.x, cardGroup.position.y, cameraPos.z);
 
-        <!-- Flash Effect Element -->
-        <div id="camera-flash" class="pointer-events-none fixed inset-0 z-50 bg-white opacity-0 transition-opacity duration-300"></div>
-    </div>
+          cardGroup.visible = true;
+          isCardPlaced = true;
+          isCardOpen = true; // Auto-open on placement
 
-    <!-- Main AR Logic Module -->
-    <script type="module">
-        import * as THREE from 'three';
-        import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
+          reticle.visible = false;
+          placeBtn.style.display = 'none';
+          animateBtn.style.display = 'block';
+          instructions.textContent = 'Tap button to replay pop-up animation';
+        }
+      });
 
-        /**
-         * Application State & Configuration
-         */
-        const state = {
-            style: 'classic',       // 'classic' | 'ram' | 'spire'
-            color: '#dc2626',
-            emissive: '#ff2a00',
-            scale: 1.0,
-            curve: 0.5,
-            glow: 0.8,
-            useOccluder: true,
-            mirror: true,
-            demoMode: false,
-            started: false,
-            uiVisible: true,
-            isTracking: false,
-            lastVideoTime: -1,
-            lastTimestampMs: 0
-        };
+      // Toggle Open/Close Animation
+      animateBtn.addEventListener('click', () => {
+        isCardOpen = !isCardOpen;
+      });
 
-        // DOM References
-        const video = document.getElementById('webcam');
-        const videoCanvas = document.getElementById('video-canvas');
-        const videoCtx = videoCanvas.getContext('2d');
-        const threeCanvas = document.getElementById('three-canvas');
-        const overlayScreen = document.getElementById('overlay-screen');
-        const overlayTitle = document.getElementById('overlay-title');
-        const overlayDesc = document.getElementById('overlay-desc');
-        const loadingSpinner = document.getElementById('loading-spinner');
-        const loadingStep = document.getElementById('loading-step');
-        const overlayActions = document.getElementById('overlay-actions');
-        const startCameraBtn = document.getElementById('start-camera-btn');
-        const startDemoBtn = document.getElementById('start-demo-btn');
-        const statusDot = document.getElementById('status-dot');
-        const statusText = document.getElementById('status-text');
-        const diagnosticBanner = document.getElementById('diagnostic-banner');
-        const diagTitle = document.getElementById('diag-title');
-        const diagMessage = document.getElementById('diag-message');
-        const hintText = document.getElementById('hint-text');
+      window.addEventListener('resize', onWindowResize);
+    }
 
-        // Three.js Globals
-        let scene, camera, renderer;
-        let headAnchorGroup, leftHornMesh, rightHornMesh, headOccluderMesh, demoBustGroup;
-        let hornMaterial, emberLight;
-        let faceLandmarker = null;
+    function buildPopUpCard() {
+      cardGroup = new THREE.Group();
+      cardGroup.visible = false;
+      scene.add(cardGroup);
 
-        // Interactive Drag Rotation for Demo Mode
-        let isDragging = false;
-        let prevPointer = { x: 0, y: 0 };
-        const demoRotation = { yaw: 0, pitch: 0 };
+      const cardWidth = 0.28;
+      const cardDepth = 0.22;
 
-        // Smoothing buffers for jitter-free 3D tracking
-        const smoothPos = new THREE.Vector3();
-        const smoothQuat = new THREE.Quaternion();
-        const smoothScale = new THREE.Vector3(1, 1, 1);
-        let hasInitialPose = false;
+      // 1. Base Card (Bottom half)
+      const baseGeo = new THREE.BoxGeometry(cardWidth, 0.005, cardDepth);
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0xfef9e7, roughness: 0.6 });
+      const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+      baseMesh.position.set(0, 0.0025, 0);
+      cardGroup.add(baseMesh);
 
-        /**
-         * 1. Initialize Three.js Scene, Lighting, Camera, and Procedural Horns
-         */
-        function initThreeJS() {
-            scene = new THREE.Scene();
+      // Decorative Gold Border on Base
+      const borderGeo = new THREE.PlaneGeometry(cardWidth - 0.02, cardDepth - 0.02);
+      const borderMat = new THREE.MeshStandardMaterial({ color: 0x0e3b43, roughness: 0.4 });
+      const borderMesh = new THREE.Mesh(borderGeo, borderMat);
+      borderMesh.rotation.x = -Math.PI / 2;
+      borderMesh.position.y = 0.006;
+      cardGroup.add(borderMesh);
 
-            const aspect = window.innerWidth / window.innerHeight;
-            camera = new THREE.PerspectiveCamera(45, aspect, 0.01, 100);
-            camera.position.set(0, 0, 0);
+      // 2. Hinged Back Flap (Folds open from 0 to 90 degrees)
+      backFlapPivot = new THREE.Group();
+      backFlapPivot.position.set(0, 0.005, -cardDepth / 2);
+      cardGroup.add(backFlapPivot);
 
-            renderer = new THREE.WebGLRenderer({
-                canvas: threeCanvas,
-                alpha: true,
-                antialias: true,
-                preserveDrawingBuffer: true
+      const flapGeo = new THREE.BoxGeometry(cardWidth, cardDepth, 0.005);
+      const flapMat = new THREE.MeshStandardMaterial({ color: 0x0a2e36, roughness: 0.5 });
+      const flapMesh = new THREE.Mesh(flapGeo, flapMat);
+      flapMesh.position.set(0, cardDepth / 2, 0);
+      backFlapPivot.add(flapMesh);
+
+      // Gold Archway inside the Back Flap
+      const archGeo = new THREE.TorusGeometry(0.08, 0.008, 12, 32, Math.PI);
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.7, roughness: 0.2 });
+      const archMesh = new THREE.Mesh(archGeo, goldMat);
+      archMesh.position.set(0, 0.11, 0.006);
+      flapMesh.add(archMesh);
+
+      // Start folded flat
+      backFlapPivot.rotation.x = Math.PI / 2;
+
+      // 3. Pop-Up 3D Elements (Couple + Decor that rise when opened)
+      popUpElementsGroup = new THREE.Group();
+      popUpElementsGroup.position.set(0, 0.006, -0.02);
+      popUpElementsGroup.scale.set(0.01, 0.01, 0.01); // Starts flat
+      cardGroup.add(popUpElementsGroup);
+
+      // Groom (Stylized 3D Figure)
+      const groomGroup = new THREE.Group();
+      groomGroup.position.set(-0.035, 0, 0);
+      const groomBody = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.014, 0.018, 0.075, 16),
+        new THREE.MeshStandardMaterial({ color: 0x102a43 })
+      );
+      groomBody.position.y = 0.0375;
+      const groomHead = new THREE.Mesh(
+        new THREE.SphereGeometry(0.013, 16, 16),
+        new THREE.MeshStandardMaterial({ color: 0xf1c27d })
+      );
+      groomHead.position.y = 0.088;
+      groomGroup.add(groomBody, groomHead);
+      popUpElementsGroup.add(groomGroup);
+
+      // Bride (Stylized 3D Figure with Lehenga Skirt)
+      const brideGroup = new THREE.Group();
+      brideGroup.position.set(0.035, 0, 0);
+      const brideSkirt = new THREE.Mesh(
+        new THREE.ConeGeometry(0.028, 0.07, 20),
+        new THREE.MeshStandardMaterial({ color: 0x1d3557 })
+      );
+      brideSkirt.position.y = 0.035;
+      const brideHead = new THREE.Mesh(
+        new THREE.SphereGeometry(0.012, 16, 16),
+        new THREE.MeshStandardMaterial({ color: 0xf1c27d })
+      );
+      brideHead.position.y = 0.082;
+      brideGroup.add(brideSkirt, brideHead);
+      popUpElementsGroup.add(brideGroup);
+
+      // Festive Marigold / Decor Pillars on Left
+      const decorColors = [0xffbe0b, 0xfb5607, 0xff006e];
+      decorColors.forEach((col, idx) => {
+        const pot = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.012, 0.009, 0.02, 12),
+          new THREE.MeshStandardMaterial({ color: col })
+        );
+        pot.position.set(-0.08 + idx * 0.015, 0.01, 0.035);
+        popUpElementsGroup.add(pot);
+      });
+
+      // 4. Floating Sparkle Particles
+      const particleCount = 40;
+      const particleGeo = new THREE.BufferGeometry();
+      const positions = new Float32Array(particleCount * 3);
+      for (let i = 0; i < particleCount * 3; i += 3) {
+        positions[i] = (Math.random() - 0.5) * 0.25;
+        positions[i + 1] = Math.random() * 0.22 + 0.02;
+        positions[i + 2] = (Math.random() - 0.5) * 0.20;
+      }
+      particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const particleMat = new THREE.PointsMaterial({
+        color: 0xffe066,
+        size: 0.008,
+        transparent: true,
+        opacity: 0.9
+      });
+      particles = new THREE.Points(particleGeo, particleMat);
+      popUpElementsGroup.add(particles);
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function animate() {
+      renderer.setAnimationLoop(render);
+    }
+
+    function render(timestamp, frame) {
+      if (frame) {
+        const referenceSpace = renderer.xr.getReferenceSpace();
+        const session = renderer.xr.getSession();
+
+        // Request Hit-Test Source once per AR session
+        if (!hitTestSourceRequested) {
+          session.requestReferenceSpace('viewer').then((viewerSpace) => {
+            session.requestHitTestSource({ space: viewerSpace }).then((source) => {
+              hitTestSource = source;
             });
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-            renderer.toneMapping = THREE.ACESFilmicToneMapping;
-            renderer.toneMappingExposure = 1.25;
-
-            // Dramatic 3-Point Lighting
-            const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
-            scene.add(ambientLight);
-
-            const keyLight = new THREE.DirectionalLight(0xfff5f5, 2.3);
-            keyLight.position.set(1.5, 2.5, 2.0);
-            scene.add(keyLight);
-
-            const rimLight = new THREE.DirectionalLight(0xff4500, 2.6);
-            rimLight.position.set(-2.0, 1.5, -1.5);
-            scene.add(rimLight);
-
-            // Dynamic Ember Point Light between the horns
-            emberLight = new THREE.PointLight(state.emissive, state.glow * 1.5, 1.5);
-            emberLight.position.set(0, 0.25, 0.15);
-
-            // Root Group anchored to the user's forehead/skull
-            headAnchorGroup = new THREE.Group();
-            headAnchorGroup.visible = true;
-            headAnchorGroup.position.set(0, 0.12, -2.1);
-            headAnchorGroup.add(emberLight);
-            scene.add(headAnchorGroup);
-
-            // Shared PBR Material for Horns
-            hornMaterial = new THREE.MeshStandardMaterial({
-                color: new THREE.Color(state.color),
-                emissive: new THREE.Color(state.emissive),
-                emissiveIntensity: state.glow * 0.45,
-                roughness: 0.3,
-                metalness: 0.25
-            });
-
-            // Invisible Depth Occluder Sphere (hides horn bases behind forehead/hairline)
-            const occluderGeo = new THREE.SphereGeometry(0.46, 32, 32);
-            occluderGeo.scale(0.88, 1.15, 0.95);
-            const occluderMat = new THREE.MeshBasicMaterial({
-                colorWrite: false,
-                depthWrite: true
-            });
-            headOccluderMesh = new THREE.Mesh(occluderGeo, occluderMat);
-            headOccluderMesh.position.set(0, -0.32, -0.38);
-            headOccluderMesh.renderOrder = -1;
-            headAnchorGroup.add(headOccluderMesh);
-
-            // Stylized Virtual Bust for Demo Mode (when camera is off or unavailable)
-            demoBustGroup = createDemoBust();
-            demoBustGroup.visible = false;
-            headAnchorGroup.add(demoBustGroup);
-
-            // Build Initial 3D Horns
-            rebuildHorns();
+          });
+          session.addEventListener('end', () => {
+            hitTestSourceRequested = false;
+            hitTestSource = null;
+          });
+          hitTestSourceRequested = true;
         }
 
-        /**
-         * Creates a sleek obsidian-and-crimson stylized mannequin head for Demo Mode
-         */
-        function createDemoBust() {
-            const group = new THREE.Group();
-            const bustMat = new THREE.MeshStandardMaterial({
-                color: 0x18181b,
-                roughness: 0.45,
-                metalness: 0.65
-            });
-            const visorMat = new THREE.MeshStandardMaterial({
-                color: 0xef4444,
-                emissive: 0xdc2626,
-                emissiveIntensity: 0.85,
-                roughness: 0.2,
-                metalness: 0.8
-            });
+        // Perform Surface Hit-Test before card is placed
+        if (hitTestSource && !isCardPlaced) {
+          const hitTestResults = frame.getHitTestResults(hitTestSource);
+          if (hitTestResults.length > 0) {
+            const hit = hitTestResults[0];
+            reticle.visible = true;
+            reticle.matrix.fromArray(hit.getPose(referenceSpace).transform.matrix);
 
-            // Cranium & Face
-            const headGeo = new THREE.SphereGeometry(0.44, 32, 32);
-            headGeo.scale(0.84, 1.12, 0.92);
-            const headMesh = new THREE.Mesh(headGeo, bustMat);
-            headMesh.position.set(0, -0.34, -0.36);
-            group.add(headMesh);
-
-            // Glowing Cyber Visor Strip across eyes
-            const visorGeo = new THREE.TorusGeometry(0.36, 0.022, 12, 36, Math.PI * 0.72);
-            const visorMesh = new THREE.Mesh(visorGeo, visorMat);
-            visorMesh.position.set(0, -0.32, -0.25);
-            visorMesh.rotation.set(0.15, 0, Math.PI * 0.14);
-            group.add(visorMesh);
-
-            return group;
+            instructions.textContent = 'Surface found! Tap "Place Invitation"';
+            placeBtn.style.display = 'block';
+          } else {
+            reticle.visible = false;
+            placeBtn.style.display = 'none';
+            instructions.textContent = 'Point camera at a flat table or floor...';
+          }
         }
+      }
 
-        /**
-         * 2. Procedural 3D Devil Horn Geometry Generator
-         * Generates tapered, ribbed, curved devil horns using custom Tube/Lathe math
-         */
-        function createProceduralHornGeometry(side = 1, style = 'classic', curveFactor = 0.5) {
-            // side: -1 for left temple, +1 for right temple
-            const points = [];
-            const segments = 48;
+      // Smooth Pop-Up Card Open/Close Animation
+      if (isCardPlaced) {
+        const target = isCardOpen ? 1 : 0;
+        openProgress += (target - openProgress) * 0.08;
 
-            for (let i = 0; i <= segments; i++) {
-                const t = i / segments; // 0 at skull base -> 1 at sharp tip
-                let x = 0, y = 0, z = 0;
+        // Hinge back flap from flat (PI/2) to upright (0)
+        backFlapPivot.rotation.x = (1 - openProgress) * (Math.PI / 2);
 
-                if (style === 'classic') {
-                    // Sweeps outward, upward, and curves forward at the tip
-                    x = side * (0.08 * Math.sin(t * Math.PI * 0.65) + 0.14 * Math.pow(t, 1.4) * (0.6 + curveFactor * 0.8));
-                    y = 0.42 * t + 0.08 * Math.sin(t * Math.PI);
-                    z = -0.14 * Math.sin(t * Math.PI * 0.85) + 0.18 * Math.pow(t, 2.3) * (0.5 + curveFactor);
-                } else if (style === 'ram') {
-                    // Sweeps wide outward, back, down, and curls forward like a hell-ram
-                    const angle = t * Math.PI * (1.15 + curveFactor * 0.55);
-                    x = side * (0.12 + 0.22 * Math.sin(t * Math.PI * 0.85));
-                    y = 0.22 * Math.sin(angle) + 0.05 * t;
-                    z = -0.22 * (1 - Math.cos(angle));
-                } else if (style === 'spire') {
-                    // Tall, aggressive, slightly S-curved demonic spires
-                    x = side * (0.09 * Math.pow(t, 1.2) + 0.04 * Math.sin(t * Math.PI * 2) * curveFactor);
-                    y = 0.58 * t;
-                    z = -0.16 * Math.pow(t, 1.5) * (0.5 + curveFactor * 0.8);
-                }
+        // Scale up 3D couple and decor smoothly as flap opens
+        const popScale = Math.max(0.01, openProgress);
+        popUpElementsGroup.scale.set(popScale, popScale, popScale);
 
-                points.push(new THREE.Vector3(x, y, z));
-            }
-
-            const curve = new THREE.CatmullRomCurve3(points);
-            const radialSegments = 24;
-            const geometry = new THREE.BufferGeometry();
-
-            const vertices = [];
-            const normals = [];
-            const uvs = [];
-            const indices = [];
-
-            const frames = curve.computeFrenetFrames(segments, false);
-
-            for (let i = 0; i <= segments; i++) {
-                const t = i / segments;
-                const center = curve.getPointAt(t);
-                const N = frames.normals[i];
-                const B = frames.binormals[i];
-
-                // Tapering radius from thick base to razor-sharp tip
-                const baseRadius = style === 'ram' ? 0.095 : 0.082;
-                const taper = Math.pow(1 - t, 0.82);
-                
-                // Organic keratin ridges along the horn length
-                const ridgeFrequency = style === 'ram' ? 26 : 18;
-                const ridgeDepth = (1 - t * 0.7) * 0.0045 * Math.sin(t * Math.PI * ridgeFrequency);
-                const radius = Math.max(0.001, baseRadius * taper + ridgeDepth);
-
-                for (let j = 0; j <= radialSegments; j++) {
-                    const v = (j / radialSegments) * Math.PI * 2;
-                    const sin = Math.sin(v);
-                    const cos = -Math.cos(v);
-
-                    // Subtle fluted cross-section
-                    const flute = 1 + 0.05 * Math.cos(v * 5) * (1 - t);
-
-                    const nx = cos * N.x + sin * B.x;
-                    const ny = cos * N.y + sin * B.y;
-                    const nz = cos * N.z + sin * B.z;
-
-                    const vx = center.x + radius * flute * nx;
-                    const vy = center.y + radius * flute * ny;
-                    const vz = center.z + radius * flute * nz;
-
-                    vertices.push(vx, vy, vz);
-                    normals.push(nx, ny, nz);
-                    uvs.push(j / radialSegments, t);
-                }
-            }
-
-            for (let i = 0; i < segments; i++) {
-                for (let j = 0; j < radialSegments; j++) {
-                    const a = i * (radialSegments + 1) + j;
-                    const b = (i + 1) * (radialSegments + 1) + j;
-                    const c = (i + 1) * (radialSegments + 1) + (j + 1);
-                    const d = i * (radialSegments + 1) + (j + 1);
-
-                    indices.push(a, b, d);
-                    indices.push(b, c, d);
-                }
-            }
-
-            geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-            geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-            geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-            geometry.setIndex(indices);
-            geometry.computeVertexNormals();
-
-            return geometry;
+        // Gentle sparkle rotation
+        if (particles && openProgress > 0.5) {
+          particles.rotation.y += 0.01;
         }
-
-        /**
-         * Rebuild Left & Right Horns when Style or Curve changes
-         */
-        function rebuildHorns() {
-            if (leftHornMesh) {
-                headAnchorGroup.remove(leftHornMesh);
-                leftHornMesh.geometry.dispose();
-            }
-            if (rightHornMesh) {
-                headAnchorGroup.remove(rightHornMesh);
-                rightHornMesh.geometry.dispose();
-            }
-
-            const leftGeo = createProceduralHornGeometry(-1, state.style, state.curve);
-            const rightGeo = createProceduralHornGeometry(1, state.style, state.curve);
-
-            leftHornMesh = new THREE.Mesh(leftGeo, hornMaterial);
-            rightHornMesh = new THREE.Mesh(rightGeo, hornMaterial);
-
-            // Position on upper forehead temples
-            leftHornMesh.position.set(-0.21, -0.02, -0.14);
-            rightHornMesh.position.set(0.21, -0.02, -0.14);
-
-            // Slight natural outward tilt
-            leftHornMesh.rotation.set(0.12, 0.1, 0.22);
-            rightHornMesh.rotation.set(0.12, -0.1, -0.22);
-
-            leftHornMesh.scale.setScalar(state.scale);
-            rightHornMesh.scale.setScalar(state.scale);
-
-            headAnchorGroup.add(leftHornMesh);
-            headAnchorGroup.add(rightHornMesh);
-        }
-
-        /**
-         * 3. Initialize MediaPipe Face Landmarker
-         */
-        async function initFaceLandmarker() {
-            if (faceLandmarker) return true;
-            try {
-                loadingStep.textContent = "Loading Vision WASM runtime...";
-                const vision = await FilesetResolver.forVisionTasks(
-                    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
-                );
-
-                loadingStep.textContent = "Loading 3D Face Mesh model...";
-                faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
-                    baseOptions: {
-                        modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
-                        delegate: "GPU"
-                    },
-                    outputFaceBlendshapes: false,
-                    outputFacialTransformationMatrixes: false,
-                    runningMode: "VIDEO",
-                    numFaces: 1
-                });
-                return true;
-            } catch (err) {
-                console.error("FaceLandmarker Initialization Error:", err);
-                showDiagnostic(
-                    "AI Model Load Failed",
-                    `Could not load MediaPipe WASM/Model (${err.message || "Network error"}). Switched to 3D Demo Mode.`
-                );
-                return false;
-            }
-        }
-
-        /**
-         * 4. Webcam Stream & Permission Handling (Triggered via User Gesture)
-         */
-        async function startARExperience() {
-            overlayActions.classList.add('hidden');
-            loadingSpinner.classList.remove('hidden');
-            loadingSpinner.classList.add('flex');
-            hideDiagnostic();
-
-            const modelReady = await initFaceLandmarker();
-            if (!modelReady) {
-                enableDemoMode(true);
-                return;
-            }
-
-            loadingStep.textContent = "Requesting camera access...";
-            try {
-                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                    throw new Error("getUserMedia API is unavailable in this browser context.");
-                }
-
-                const constraints = {
-                    video: {
-                        facingMode: "user",
-                        width: { ideal: 1280 },
-                        height: { ideal: 720 }
-                    },
-                    audio: false
-                };
-
-                const stream = await navigator.mediaDevices.getUserMedia(constraints);
-                video.srcObject = stream;
-
-                await new Promise((resolve, reject) => {
-                    video.onloadedmetadata = async () => {
-                        try {
-                            await video.play();
-                            resolve();
-                        } catch (playErr) {
-                            reject(playErr);
-                        }
-                    };
-                    video.onerror = () => reject(new Error("Video stream failed to load."));
-                });
-
-                state.started = true;
-                state.demoMode = false;
-                demoBustGroup.visible = false;
-                headAnchorGroup.visible = false;
-                hasInitialPose = false;
-                updateDemoButtonUI();
-
-                handleResize();
-                dismissOverlay();
-                updateStatus('searching', 'Looking for face...');
-            } catch (err) {
-                console.warn("Camera access denied or unavailable:", err);
-                showDiagnostic(
-                    "Camera Blocked or Unavailable",
-                    `${err.message || "Permission denied."} Running in interactive 3D Demo Mode—drag to rotate the head!`
-                );
-                enableDemoMode(true);
-            }
-        }
-
-        function enableDemoMode(autoFallback = false) {
-            state.started = true;
-            state.demoMode = true;
-            state.isTracking = false;
-            demoBustGroup.visible = true;
-            headAnchorGroup.visible = true;
-            headAnchorGroup.position.set(0, 0.25, -2.0);
-            headAnchorGroup.scale.setScalar(1.1);
-            updateDemoButtonUI();
-            dismissOverlay();
-            updateStatus('demo', autoFallback ? '3D Demo Mode (No Cam)' : '3D Demo Mode');
-            hintText.textContent = "Drag anywhere to rotate 3D head • Customize style & glow below";
-        }
-
-        function dismissOverlay() {
-            overlayScreen.classList.add('opacity-0', 'pointer-events-none');
-            setTimeout(() => overlayScreen.classList.add('hidden'), 500);
-        }
-
-        function showDiagnostic(title, message) {
-            diagTitle.textContent = title;
-            diagMessage.textContent = message;
-            diagnosticBanner.classList.remove('hidden');
-        }
-
-        function hideDiagnostic() {
-            diagnosticBanner.classList.add('hidden');
-        }
-
-        function updateStatus(mode, text) {
-            statusText.textContent = text;
-            statusDot.className = 'w-2 h-2 rounded-full ';
-            if (mode === 'tracking') {
-                statusDot.className += 'bg-emerald-400 shadow-[0_0_8px_#34d399]';
-            } else if (mode === 'demo') {
-                statusDot.className += 'bg-violet-400 shadow-[0_0_8px_#a78bfa]';
-            } else if (mode === 'searching') {
-                statusDot.className += 'bg-amber-400 animate-pulse';
-            } else {
-                statusDot.className += 'bg-red-500';
-            }
-        }
-
-        /**
-         * 5. Main Real-Time AR Tracking & Render Loop
-         */
-        function renderLoop(now) {
-            const time = now || performance.now();
-
-            // Pre-start idle animation or Demo Mode rendering
-            if (!state.started || state.demoMode) {
-                drawDemoBackground(time);
-                const idleYaw = isDragging ? demoRotation.yaw : Math.sin(time * 0.0012) * 0.35 + demoRotation.yaw;
-                const idlePitch = isDragging ? demoRotation.pitch : Math.sin(time * 0.0008) * 0.1 + demoRotation.pitch;
-                headAnchorGroup.rotation.set(idlePitch, idleYaw, 0);
-                renderer.render(scene, camera);
-                requestAnimationFrame(renderLoop);
-                return;
-            }
-
-            // Live Camera AR Mode
-            if (video.readyState >= 2 && video.videoWidth > 0) {
-                drawVideoFrame();
-
-                if (faceLandmarker && video.currentTime !== state.lastVideoTime) {
-                    state.lastVideoTime = video.currentTime;
-                    // Guarantee strictly monotonically increasing timestamps for MediaPipe
-                    const ts = Math.max(performance.now(), state.lastTimestampMs + 1);
-                    state.lastTimestampMs = ts;
-
-                    try {
-                        const results = faceLandmarker.detectForVideo(video, ts);
-                        if (results.faceLandmarks && results.faceLandmarks.length > 0) {
-                            updateHornPoseFromLandmarks(results.faceLandmarks[0]);
-                            if (!state.isTracking) {
-                                state.isTracking = true;
-                                updateStatus('tracking', '3D Face Locked');
-                            }
-                        } else if (state.isTracking) {
-                            state.isTracking = false;
-                            hasInitialPose = false;
-                            headAnchorGroup.visible = false;
-                            updateStatus('searching', 'Looking for face...');
-                        }
-                    } catch (detectErr) {
-                        console.warn("Frame detection skipped:", detectErr);
-                    }
-                }
-            }
-
-            renderer.render(scene, camera);
-            requestAnimationFrame(renderLoop);
-        }
-
-        /**
-         * Renders a subtle dark studio radial backdrop for Demo Mode & Snapshots
-         */
-        function drawDemoBackground(time) {
-            const cw = videoCanvas.width;
-            const ch = videoCanvas.height;
-            const grad = videoCtx.createRadialGradient(cw * 0.5, ch * 0.42, 20, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.75);
-            grad.addColorStop(0, '#271115');
-            grad.addColorStop(0.55, '#120c0e');
-            grad.addColorStop(1, '#09090b');
-            videoCtx.fillStyle = grad;
-            videoCtx.fillRect(0, 0, cw, ch);
-        }
-
-        /**
-         * Draws webcam video covering the viewport with optional horizontal mirroring
-         */
-        function drawVideoFrame() {
-            const cw = videoCanvas.width;
-            const ch = videoCanvas.height;
-            const vw = video.videoWidth;
-            const vh = video.videoHeight;
-
-            if (!vw || !vh) return;
-
-            const videoAspect = vw / vh;
-            const canvasAspect = cw / ch;
-
-            let drawW, drawH, offsetX, offsetY;
-            if (canvasAspect > videoAspect) {
-                drawW = cw;
-                drawH = cw / videoAspect;
-                offsetX = 0;
-                offsetY = (ch - drawH) / 2;
-            } else {
-                drawH = ch;
-                drawW = ch * videoAspect;
-                offsetX = (cw - drawW) / 2;
-                offsetY = 0;
-            }
-
-            videoCtx.save();
-            if (state.mirror) {
-                videoCtx.translate(cw, 0);
-                videoCtx.scale(-1, 1);
-            }
-            videoCtx.drawImage(video, offsetX, offsetY, drawW, drawH);
-            videoCtx.restore();
-        }
-
-        /**
-         * Maps 2D/3D MediaPipe Face Landmarks into Three.js 3D Space with Orthonormal Head Basis
-         */
-        function updateHornPoseFromLandmarks(landmarks) {
-            const cw = videoCanvas.width;
-            const ch = videoCanvas.height;
-            const vw = video.videoWidth;
-            const vh = video.videoHeight;
-
-            const videoAspect = vw / vh;
-            const canvasAspect = cw / ch;
-
-            let scaleX = 1, scaleY = 1;
-            if (canvasAspect > videoAspect) {
-                scaleY = canvasAspect / videoAspect;
-            } else {
-                scaleX = videoAspect / canvasAspect;
-            }
-
-            // Convert normalized landmark to NDC aligned with mirrored or unmirrored video
-            const to3D = (lm) => {
-                const normX = state.mirror ? (1 - lm.x * 2) : (lm.x * 2 - 1);
-                const ndcX = normX * scaleX;
-                const ndcY = (1 - lm.y * 2) * scaleY;
-                const ndcZ = -lm.z * scaleX;
-                return new THREE.Vector3(ndcX, ndcY, ndcZ);
-            };
-
-            const pForehead = to3D(landmarks[10]);
-            const pChin = to3D(landmarks[152]);
-            const pLeftSide = to3D(landmarks[state.mirror ? 234 : 454]);
-            const pRightSide = to3D(landmarks[state.mirror ? 454 : 234]);
-
-            // Construct Orthonormal Basis for Head Orientation (Pitch, Yaw, Roll)
-            const rightVec = new THREE.Vector3().subVectors(pRightSide, pLeftSide).normalize();
-            const upVec = new THREE.Vector3().subVectors(pForehead, pChin).normalize();
-            const forwardVec = new THREE.Vector3().crossVectors(rightVec, upVec).normalize();
-            upVec.crossVectors(forwardVec, rightVec).normalize();
-
-            const rotMatrix = new THREE.Matrix4().makeBasis(rightVec, upVec, forwardVec);
-            const targetQuat = new THREE.Quaternion().setFromRotationMatrix(rotMatrix);
-
-            const faceWidthNDC = pRightSide.distanceTo(pLeftSide);
-            const targetDepth = -2.2;
-
-            const vFovRad = THREE.MathUtils.degToRad(camera.fov);
-            const viewHeightAtDepth = 2 * Math.tan(vFovRad / 2) * Math.abs(targetDepth);
-            const viewWidthAtDepth = viewHeightAtDepth * camera.aspect;
-
-            const worldX = (pForehead.x * 0.5) * viewWidthAtDepth;
-            const worldY = (pForehead.y * 0.5) * viewHeightAtDepth;
-            const worldScale = (faceWidthNDC * viewWidthAtDepth) * 1.15;
-
-            const targetPos = new THREE.Vector3(worldX, worldY, targetDepth);
-            const targetScaleVec = new THREE.Vector3(worldScale, worldScale, worldScale);
-
-            if (!hasInitialPose) {
-                smoothPos.copy(targetPos);
-                smoothQuat.copy(targetQuat);
-                smoothScale.copy(targetScaleVec);
-                hasInitialPose = true;
-            } else {
-                smoothPos.lerp(targetPos, 0.45);
-                smoothQuat.slerp(targetQuat, 0.45);
-                smoothScale.lerp(targetScaleVec, 0.45);
-            }
-
-            headAnchorGroup.position.copy(smoothPos);
-            headAnchorGroup.quaternion.copy(smoothQuat);
-            headAnchorGroup.scale.copy(smoothScale);
-            headAnchorGroup.visible = true;
-        }
-
-        function updateDemoButtonUI() {
-            const demoDot = document.getElementById('demo-dot');
-            demoDot.className = state.demoMode
-                ? 'w-2 h-2 rounded-full bg-violet-400 shadow-[0_0_8px_#a78bfa]'
-                : 'w-2 h-2 rounded-full bg-zinc-500';
-        }
-
-        /**
-         * 6. UI Controls & Event Bindings
-         */
-        function setupUIControls() {
-            startCameraBtn.addEventListener('click', startARExperience);
-            startDemoBtn.addEventListener('click', () => enableDemoMode(false));
-            document.getElementById('close-diag-btn').addEventListener('click', hideDiagnostic);
-
-            // Toggle Demo Head vs Live Camera from Top Bar
-            document.getElementById('toggle-demo-btn').addEventListener('click', () => {
-                if (!state.demoMode) {
-                    enableDemoMode(false);
-                } else {
-                    startARExperience();
-                }
-            });
-
-            // Toggle Mirror Video
-            const mirrorDot = document.getElementById('mirror-dot');
-            document.getElementById('toggle-mirror-btn').addEventListener('click', () => {
-                state.mirror = !state.mirror;
-                mirrorDot.className = state.mirror
-                    ? 'w-2 h-2 rounded-full bg-emerald-400'
-                    : 'w-2 h-2 rounded-full bg-zinc-500';
-            });
-
-            // Pointer Drag to Rotate Head in Demo Mode
-            const arContainer = document.getElementById('ar-container');
-            arContainer.addEventListener('pointerdown', (e) => {
-                if (!state.demoMode && state.started) return;
-                isDragging = true;
-                prevPointer = { x: e.clientX, y: e.clientY };
-            });
-            window.addEventListener('pointermove', (e) => {
-                if (!isDragging) return;
-                const dx = e.clientX - prevPointer.x;
-                const dy = e.clientY - prevPointer.y;
-                demoRotation.yaw += dx * 0.008;
-                demoRotation.pitch = Math.max(-0.6, Math.min(0.6, demoRotation.pitch + dy * 0.008));
-                prevPointer = { x: e.clientX, y: e.clientY };
-            });
-            window.addEventListener('pointerup', () => { isDragging = false; });
-
-            // Horn Style Buttons
-            document.querySelectorAll('.style-btn').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    document.querySelectorAll('.style-btn').forEach(b => {
-                        b.classList.remove('bg-red-600', 'text-white', 'shadow');
-                        b.classList.add('text-zinc-300');
-                    });
-                    btn.classList.add('bg-red-600', 'text-white', 'shadow');
-                    btn.classList.remove('text-zinc-300');
-
-                    state.style = btn.dataset.style;
-                    rebuildHorns();
-                });
-            });
-
-            // Color Swatches
-            document.querySelectorAll('.color-btn').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    document.querySelectorAll('.color-btn').forEach(b => {
-                        b.classList.remove('ring-2', 'ring-white', 'scale-110');
-                    });
-                    btn.classList.add('ring-2', 'ring-white', 'scale-110');
-
-                    state.color = btn.dataset.color;
-                    state.emissive = btn.dataset.emissive;
-
-                    hornMaterial.color.set(state.color);
-                    hornMaterial.emissive.set(state.emissive);
-                    emberLight.color.set(state.emissive);
-                });
-            });
-
-            // Scale Slider
-            const sizeSlider = document.getElementById('size-slider');
-            const sizeVal = document.getElementById('size-val');
-            sizeSlider.addEventListener('input', (e) => {
-                state.scale = parseFloat(e.target.value);
-                sizeVal.textContent = `${state.scale.toFixed(2)}x`;
-                if (leftHornMesh && rightHornMesh) {
-                    leftHornMesh.scale.setScalar(state.scale);
-                    rightHornMesh.scale.setScalar(state.scale);
-                }
-            });
-
-            // Curve Slider
-            const curveSlider = document.getElementById('curve-slider');
-            const curveVal = document.getElementById('curve-val');
-            curveSlider.addEventListener('input', (e) => {
-                state.curve = parseFloat(e.target.value);
-                curveVal.textContent = `${Math.round(state.curve * 100)}%`;
-                rebuildHorns();
-            });
-
-            // Glow Slider
-            const glowSlider = document.getElementById('glow-slider');
-            const glowVal = document.getElementById('glow-val');
-            glowSlider.addEventListener('input', (e) => {
-                state.glow = parseFloat(e.target.value);
-                glowVal.textContent = `${Math.round((state.glow / 2) * 100)}%`;
-                hornMaterial.emissiveIntensity = state.glow * 0.55;
-                emberLight.intensity = state.glow * 1.8;
-            });
-
-            // Toggle 3D Head Depth Mask Occluder
-            const toggleOccluderBtn = document.getElementById('toggle-occluder-btn');
-            const occluderDot = document.getElementById('occluder-dot');
-            toggleOccluderBtn.addEventListener('click', () => {
-                state.useOccluder = !state.useOccluder;
-                headOccluderMesh.visible = state.useOccluder;
-                occluderDot.className = state.useOccluder
-                    ? 'w-2 h-2 rounded-full bg-emerald-400'
-                    : 'w-2 h-2 rounded-full bg-zinc-500';
-            });
-
-            // Toggle Bottom Dock Visibility
-            const toggleUiBtn = document.getElementById('toggle-ui-btn');
-            const controlsDock = document.getElementById('controls-dock');
-            toggleUiBtn.addEventListener('click', () => {
-                state.uiVisible = !state.uiVisible;
-                if (state.uiVisible) {
-                    controlsDock.classList.remove('translate-y-full', 'opacity-0');
-                } else {
-                    controlsDock.classList.add('translate-y-full', 'opacity-0');
-                }
-            });
-
-            // Snapshot / Photo Capture
-            const captureBtn = document.getElementById('capture-btn');
-            const snapshotModal = document.getElementById('snapshot-modal');
-            const snapshotImg = document.getElementById('snapshot-img');
-            const downloadBtn = document.getElementById('download-btn');
-            const closeModalBtn = document.getElementById('close-modal-btn');
-            const retakeBtn = document.getElementById('retake-btn');
-            const cameraFlash = document.getElementById('camera-flash');
-
-            captureBtn.addEventListener('click', () => {
-                cameraFlash.classList.remove('opacity-0');
-                setTimeout(() => cameraFlash.classList.add('opacity-0'), 180);
-
-                const compositeCanvas = document.createElement('canvas');
-                compositeCanvas.width = videoCanvas.width;
-                compositeCanvas.height = videoCanvas.height;
-                const ctx = compositeCanvas.getContext('2d');
-
-                ctx.drawImage(videoCanvas, 0, 0, compositeCanvas.width, compositeCanvas.height);
-                renderer.render(scene, camera);
-                ctx.drawImage(threeCanvas, 0, 0, compositeCanvas.width, compositeCanvas.height);
-
-                ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-                ctx.font = '600 16px Inter, sans-serif';
-                ctx.fillText('INFERNO AR', 24, compositeCanvas.height - 24);
-
-                const dataURL = compositeCanvas.toDataURL('image/png');
-                snapshotImg.src = dataURL;
-                downloadBtn.href = dataURL;
-                snapshotModal.classList.remove('hidden');
-            });
-
-            const closeSnapshotModal = () => snapshotModal.classList.add('hidden');
-            closeModalBtn.addEventListener('click', closeSnapshotModal);
-            retakeBtn.addEventListener('click', closeSnapshotModal);
-        }
-
-        /**
-         * Responsive Viewport & Canvas Resize Handler
-         */
-        function handleResize() {
-            const width = window.innerWidth;
-            const height = window.innerHeight;
-
-            videoCanvas.width = width;
-            videoCanvas.height = height;
-
-            if (camera && renderer) {
-                camera.aspect = width / height;
-                camera.updateProjectionMatrix();
-                renderer.setSize(width, height);
-            }
-        }
-
-        window.addEventListener('resize', handleResize);
-
-        // Boot Application Immediately with Live 3D Render Loop
-        window.addEventListener('DOMContentLoaded', () => {
-            try {
-                handleResize();
-                initThreeJS();
-                setupUIControls();
-                requestAnimationFrame(renderLoop);
-            } catch (bootErr) {
-                console.error("Boot error:", bootErr);
-                showDiagnostic("WebGL Initialization Error", bootErr.message || "Unable to start 3D graphics engine.");
-            }
-        });
-    </script>
+      }
+
+      renderer.render(scene, camera);
+    }
+  </script>
 </body>
 </html>
