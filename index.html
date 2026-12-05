@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>AR Cosmic Blaster - Markerless WebAR Game</title>
+  <title>AR Cosmic Blaster - Universal Markerless AR</title>
   <style>
     * {
       box-sizing: border-box;
@@ -14,39 +14,56 @@
       margin: 0;
       overflow: hidden;
       font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-      background: #060608;
+      background: #000;
       color: #fff;
+    }
+
+    /* Live Camera Feed Background */
+    #camera-feed {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      object-fit: cover;
+      z-index: 1;
+    }
+
+    /* Transparent 3D Canvas Overlay */
+    #three-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 2;
+      pointer-events: none;
     }
 
     /* HUD Overlay */
     #hud {
       position: fixed;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
+      inset: 0;
       z-index: 10;
+      pointer-events: none;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       padding: 20px;
     }
 
-    /* Top Score & Timer Bar */
     #top-bar {
       display: none;
       justify-content: space-between;
       align-items: center;
       background: rgba(11, 11, 13, 0.85);
-      border: 1px solid #222;
-      padding: 12px 20px;
+      border: 1px solid #262626;
+      padding: 12px 22px;
       border-radius: 50px;
     }
     .stat-box {
       font-size: 16px;
       font-weight: 700;
-      letter-spacing: 0.5px;
     }
     .stat-box span {
       color: #ef4444;
@@ -60,10 +77,10 @@
       position: fixed;
       top: 50%;
       left: 50%;
-      width: 36px;
-      height: 36px;
+      width: 40px;
+      height: 40px;
       transform: translate(-50%, -50%);
-      border: 2px solid rgba(255, 255, 255, 0.8);
+      border: 2px solid rgba(255, 255, 255, 0.85);
       border-radius: 50%;
     }
     #crosshair::after {
@@ -78,7 +95,7 @@
       transform: translate(-50%, -50%);
     }
 
-    /* Bottom Controls & Status */
+    /* Bottom Controls */
     #bottom-controls {
       display: flex;
       flex-direction: column;
@@ -100,28 +117,30 @@
       color: #fff;
       border: none;
       padding: 16px 36px;
-      font-size: 17px;
+      font-size: 16px;
       font-weight: 800;
       text-transform: uppercase;
       letter-spacing: 1px;
       border-radius: 50px;
       cursor: pointer;
-      display: none;
     }
     .game-btn:active {
-      transform: scale(0.94);
+      transform: scale(0.95);
       background: #dc2626;
+    }
+    #place-btn, #fire-btn {
+      display: none;
     }
     #fire-btn {
       width: 90px;
       height: 90px;
       padding: 0;
       border-radius: 50%;
-      border: 4px solid rgba(255, 255, 255, 0.3);
+      border: 4px solid rgba(255, 255, 255, 0.35);
       font-size: 15px;
     }
 
-    /* Game Over Modal */
+    /* Game Over Screen */
     #game-over {
       display: none;
       position: fixed;
@@ -148,14 +167,18 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
       }
     }
   </script>
 </head>
 <body>
 
+  <!-- Camera Video Stream -->
+  <video id="camera-feed" autoplay playsinline muted></video>
+  <canvas id="three-canvas"></canvas>
+
+  <!-- Game HUD -->
   <div id="hud">
     <div id="top-bar">
       <div class="stat-box">SCORE: <span id="score-val">0</span></div>
@@ -165,30 +188,25 @@
     <div id="crosshair"></div>
 
     <div id="bottom-controls">
-      <div id="status-msg">Tap "START AR" below to launch camera</div>
-      <button id="place-btn" class="game-btn">Place Arena</button>
+      <div id="status-msg">Tap "Start Camera AR" to begin</div>
+      <button id="start-cam-btn" class="game-btn">Start Camera AR</button>
+      <button id="place-btn" class="game-btn">📍 Place Arena Here</button>
       <button id="fire-btn" class="game-btn">FIRE</button>
     </div>
   </div>
 
+  <!-- Game Over Modal -->
   <div id="game-over">
     <h1>TIME'S UP!</h1>
     <div id="final-score">Final Score: 0</div>
-    <button id="restart-btn" class="game-btn" style="display:block;">Play Again</button>
+    <button id="restart-btn" class="game-btn">Play Again</button>
   </div>
 
   <script type="module">
     import * as THREE from 'three';
-    import { ARButton } from 'three/addons/webxr/ARButton.js';
 
-    let camera, scene, renderer;
-    let reticle;
-    let hitTestSource = null;
-    let hitTestSourceRequested = false;
-
-    // Game State
-    let arenaGroup;
-    let arenaPosition = new THREE.Vector3();
+    let scene, camera, renderer;
+    let previewReticle, arenaGroup;
     let isArenaPlaced = false;
     let isPlaying = false;
     let score = 0;
@@ -196,11 +214,18 @@
     let timerInterval = null;
     let spawnInterval = null;
 
+    // Gyroscope / Touch Look Controls
+    let alpha = 0, beta = 90, gamma = 0;
+    let hasGyro = false;
+    let isDragging = false;
+    let prevTouch = { x: 0, y: 0 };
+    let yaw = 0, pitch = 0;
+
     const targets = [];
     const projectiles = [];
     const explosions = [];
 
-    // Audio Synthesizer (Zero external audio files needed)
+    // Audio Synthesizer
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     function playTone(freq, type, duration, vol = 0.15) {
       if (audioCtx.state === 'suspended') audioCtx.resume();
@@ -217,116 +242,150 @@
       osc.stop(audioCtx.currentTime + duration);
     }
 
-    // UI Elements
+    // DOM Elements
+    const videoEl = document.getElementById('camera-feed');
+    const canvasEl = document.getElementById('three-canvas');
     const topBar = document.getElementById('top-bar');
     const scoreVal = document.getElementById('score-val');
     const timeVal = document.getElementById('time-val');
     const crosshair = document.getElementById('crosshair');
     const statusMsg = document.getElementById('status-msg');
+    const startCamBtn = document.getElementById('start-cam-btn');
     const placeBtn = document.getElementById('place-btn');
     const fireBtn = document.getElementById('fire-btn');
     const gameOverScreen = document.getElementById('game-over');
     const finalScoreEl = document.getElementById('final-score');
     const restartBtn = document.getElementById('restart-btn');
 
-    init();
+    initThree();
     animate();
 
-    function init() {
+    function initThree() {
       scene = new THREE.Scene();
-      camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 20);
+      camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 50);
+      camera.position.set(0, 1.5, 0);
 
-      // Lighting
-      const ambient = new THREE.AmbientLight(0xffffff, 1.0);
-      scene.add(ambient);
+      // Lights
+      scene.add(new THREE.AmbientLight(0xffffff, 1.2));
       const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
-      dirLight.position.set(2, 4, 2);
+      dirLight.position.set(2, 5, 3);
       scene.add(dirLight);
 
-      // Renderer
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-      renderer.setPixelRatio(window.devicePixelRatio);
+      renderer = new THREE.WebGLRenderer({ canvas: canvasEl, alpha: true, antialias: true });
       renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.xr.enabled = true;
-      document.body.appendChild(renderer.domElement);
+      renderer.setPixelRatio(window.devicePixelRatio);
 
-      // WebXR AR Button
-      const arButton = ARButton.createButton(renderer, {
-        requiredFeatures: ['hit-test'],
-        optionalFeatures: ['dom-overlay'],
-        domOverlay: { root: document.body }
-      });
-      document.body.appendChild(arButton);
-
-      renderer.xr.addEventListener('sessionstart', () => {
-        statusMsg.textContent = 'Scan a flat surface (floor or table)...';
-      });
-
-      renderer.xr.addEventListener('sessionend', () => {
-        stopGame();
-        isArenaPlaced = false;
-        placeBtn.style.display = 'none';
-        fireBtn.style.display = 'none';
-        topBar.style.display = 'none';
-        crosshair.style.display = 'none';
-        statusMsg.style.display = 'block';
-        statusMsg.textContent = 'AR Session Ended';
-      });
-
-      // Surface Placement Reticle
-      reticle = new THREE.Mesh(
-        new THREE.RingGeometry(0.12, 0.16, 32).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color: 0xef4444 })
-      );
-      reticle.matrixAutoUpdate = false;
-      reticle.visible = false;
-      scene.add(reticle);
-
-      // Build Arena Base
-      arenaGroup = new THREE.Group();
-      arenaGroup.visible = false;
-      const baseRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.35, 0.38, 48).rotateX(-Math.PI / 2),
+      // Placement Preview Ring (Follows aim before placing)
+      previewReticle = new THREE.Group();
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.45, 0.55, 36).rotateX(-Math.PI / 2),
         new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
       );
-      const innerGrid = new THREE.Mesh(
-        new THREE.CircleGeometry(0.35, 32).rotateX(-Math.PI / 2),
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(0.45, 36).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.2 })
+      );
+      previewReticle.add(ring, disc);
+      previewReticle.visible = false;
+      scene.add(previewReticle);
+
+      // Locked Game Arena
+      arenaGroup = new THREE.Group();
+      arenaGroup.visible = false;
+      const arenaRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.65, 0.72, 48).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
+      );
+      const arenaFloor = new THREE.Mesh(
+        new THREE.CircleGeometry(0.65, 32).rotateX(-Math.PI / 2),
         new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.12 })
       );
-      arenaGroup.add(baseRing, innerGrid);
+      arenaGroup.add(arenaRing, arenaFloor);
       scene.add(arenaGroup);
 
-      // Event Listeners
-      placeBtn.addEventListener('click', placeArenaAndStart);
-      fireBtn.addEventListener('click', shootProjectile);
-      restartBtn.addEventListener('click', () => {
-        gameOverScreen.style.display = 'none';
-        startGameLoop();
+      // Fallback Drag-to-Look for Desktop Testing
+      window.addEventListener('mousedown', (e) => { isDragging = true; prevTouch = { x: e.clientX, y: e.clientY }; });
+      window.addEventListener('mouseup', () => { isDragging = false; });
+      window.addEventListener('mousemove', (e) => {
+        if (!isDragging || hasGyro) return;
+        yaw -= (e.clientX - prevTouch.x) * 0.005;
+        pitch = Math.max(-1.2, Math.min(1.2, pitch - (e.clientY - prevTouch.y) * 0.005));
+        prevTouch = { x: e.clientX, y: e.clientY };
       });
 
-      window.addEventListener('resize', onWindowResize);
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
     }
 
-    function placeArenaAndStart() {
-      if (!reticle.visible) return;
-      arenaPosition.setFromMatrixPosition(reticle.matrix);
-      arenaGroup.position.copy(arenaPosition);
-      arenaGroup.visible = true;
+    // Step 1: Request Camera + Gyroscope Permissions (Works on iOS 13+ & Android)
+    startCamBtn.addEventListener('click', async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+          audio: false
+        });
+        videoEl.srcObject = stream;
+        await videoEl.play();
+      } catch (err) {
+        statusMsg.textContent = 'Camera blocked or unavailable (using virtual mode)';
+      }
 
+      // Request iOS DeviceOrientation permission if needed
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try {
+          const perm = await DeviceOrientationEvent.requestPermission();
+          if (perm === 'granted') enableGyro();
+        } catch (e) {
+          console.warn('Gyro permission denied');
+        }
+      } else {
+        enableGyro();
+      }
+
+      startCamBtn.style.display = 'none';
+      previewReticle.visible = true;
+      placeBtn.style.display = 'block';
+      statusMsg.textContent = 'Point where you want the arena & tap "Place Arena"';
+    });
+
+    function enableGyro() {
+      window.addEventListener('deviceorientation', (e) => {
+        if (e.alpha !== null) {
+          hasGyro = true;
+          alpha = e.alpha;
+          beta = e.beta;
+          gamma = e.gamma;
+        }
+      });
+    }
+
+    // Step 2: Place Arena in 3D Space
+    placeBtn.addEventListener('click', () => {
+      arenaGroup.position.copy(previewReticle.position);
+      arenaGroup.visible = true;
+      previewReticle.visible = false;
       isArenaPlaced = true;
-      reticle.visible = false;
+
       placeBtn.style.display = 'none';
       statusMsg.style.display = 'none';
-
       topBar.style.display = 'flex';
       crosshair.style.display = 'block';
       fireBtn.style.display = 'block';
 
       startGameLoop();
-    }
+    });
+
+    // Step 3: Fire Projectile
+    fireBtn.addEventListener('click', shootProjectile);
+    restartBtn.addEventListener('click', () => {
+      gameOverScreen.style.display = 'none';
+      startGameLoop();
+    });
 
     function startGameLoop() {
-      // Clear previous objects
       targets.forEach(t => scene.remove(t.mesh));
       targets.length = 0;
 
@@ -338,15 +397,12 @@
 
       playTone(520, 'sine', 0.2);
 
-      // Spawn initial targets
-      for (let i = 0; i < 4; i++) spawnTarget();
+      for (let i = 0; i < 5; i++) spawnTarget();
 
       clearInterval(spawnInterval);
       spawnInterval = setInterval(() => {
-        if (isPlaying && targets.length < 7) {
-          spawnTarget();
-        }
-      }, 1100);
+        if (isPlaying && targets.length < 8) spawnTarget();
+      }, 1000);
 
       clearInterval(timerInterval);
       timerInterval = setInterval(() => {
@@ -354,69 +410,53 @@
         timeLeft--;
         timeVal.textContent = timeLeft;
         if (timeLeft <= 0) {
-          endGame();
+          isPlaying = false;
+          clearInterval(timerInterval);
+          clearInterval(spawnInterval);
+          playTone(200, 'sawtooth', 0.5);
+          finalScoreEl.textContent = `Final Score: ${score}`;
+          gameOverScreen.style.display = 'flex';
         }
       }, 1000);
     }
 
-    function stopGame() {
-      isPlaying = false;
-      clearInterval(timerInterval);
-      clearInterval(spawnInterval);
-    }
-
-    function endGame() {
-      stopGame();
-      playTone(200, 'sawtooth', 0.5);
-      finalScoreEl.textContent = `Final Score: ${score}`;
-      gameOverScreen.style.display = 'flex';
-    }
-
     function spawnTarget() {
-      // Target Types: 0 = Standard Cyan (+10), 1 = Gold Bonus (+30), 2 = Red Hazard (-15)
       const rand = Math.random();
-      let type = 0;
-      let color = 0x06b6d4;
-      let radius = 0.065;
-      let points = 10;
+      let color = 0x06b6d4, radius = 0.14, points = 10, isMine = false;
 
       if (rand > 0.78) {
-        type = 1; // Gold
-        color = 0xfacc15;
-        radius = 0.048;
+        color = 0xfacc15; // Gold Bonus
+        radius = 0.11;
         points = 30;
       } else if (rand > 0.58) {
-        type = 2; // Red Mine
-        color = 0xef4444;
-        radius = 0.06;
+        color = 0xef4444; // Red Mine
+        radius = 0.13;
         points = -15;
+        isMine = true;
       }
 
-      const geo = type === 2
+      const geo = isMine
         ? new THREE.OctahedronGeometry(radius, 0)
         : new THREE.IcosahedronGeometry(radius, 1);
 
       const mat = new THREE.MeshStandardMaterial({
-        color: color,
+        color,
         emissive: color,
-        emissiveIntensity: 0.4,
-        roughness: 0.2,
-        metalness: 0.5
+        emissiveIntensity: 0.45,
+        roughness: 0.2
       });
 
       const mesh = new THREE.Mesh(geo, mat);
-
-      // Position above the placed arena
       const angle = Math.random() * Math.PI * 2;
-      const dist = Math.random() * 0.35;
+      const dist = 0.2 + Math.random() * 0.65;
+
       mesh.position.set(
-        arenaPosition.x + Math.cos(angle) * dist,
-        arenaPosition.y + 0.15 + Math.random() * 0.45,
-        arenaPosition.z + Math.sin(angle) * dist
+        arenaGroup.position.x + Math.cos(angle) * dist,
+        arenaGroup.position.y + 0.3 + Math.random() * 0.9,
+        arenaGroup.position.z + Math.sin(angle) * dist
       );
 
       scene.add(mesh);
-
       targets.push({
         mesh,
         radius,
@@ -424,32 +464,28 @@
         color,
         orbitAngle: angle,
         orbitRadius: dist,
-        orbitSpeed: (Math.random() - 0.5) * 2.2,
+        orbitSpeed: (Math.random() - 0.5) * 2.0,
         bobOffset: Math.random() * Math.PI * 2
       });
     }
 
     function shootProjectile() {
       if (!isPlaying) return;
-
       playTone(880, 'triangle', 0.12, 0.12);
 
-      const projGeo = new THREE.SphereGeometry(0.018, 12, 12);
-      const projMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-      const mesh = new THREE.Mesh(projGeo, projMat);
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.04, 12, 12),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
 
-      // Start from camera position
-      const camPos = new THREE.Vector3();
-      const camDir = new THREE.Vector3();
-      camera.getWorldPosition(camPos);
-      camera.getWorldDirection(camDir);
-
-      mesh.position.copy(camPos).addScaledVector(camDir, 0.1);
+      const dir = new THREE.Vector3();
+      camera.getWorldDirection(dir);
+      mesh.position.copy(camera.position).addScaledVector(dir, 0.2);
       scene.add(mesh);
 
       projectiles.push({
         mesh,
-        velocity: camDir.multiplyScalar(0.07),
+        velocity: dir.multiplyScalar(0.16),
         life: 60
       });
     }
@@ -457,7 +493,7 @@
     function createExplosion(pos, color) {
       for (let i = 0; i < 10; i++) {
         const spark = new THREE.Mesh(
-          new THREE.BoxGeometry(0.015, 0.015, 0.015),
+          new THREE.BoxGeometry(0.03, 0.03, 0.03),
           new THREE.MeshBasicMaterial({ color })
         );
         spark.position.copy(pos);
@@ -465,73 +501,67 @@
         explosions.push({
           mesh: spark,
           vel: new THREE.Vector3(
-            (Math.random() - 0.5) * 0.03,
-            (Math.random() - 0.5) * 0.03,
-            (Math.random() - 0.5) * 0.03
+            (Math.random() - 0.5) * 0.06,
+            (Math.random() - 0.5) * 0.06,
+            (Math.random() - 0.5) * 0.06
           ),
           life: 20
         });
       }
     }
 
-    function onWindowResize() {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
+    function updateCameraRotation() {
+      if (hasGyro) {
+        const zee = new THREE.Vector3(0, 0, 1);
+        const euler = new THREE.Euler();
+        const q0 = new THREE.Quaternion();
+        const q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
+
+        euler.set(
+          THREE.MathUtils.degToRad(beta),
+          THREE.MathUtils.degToRad(alpha),
+          -THREE.MathUtils.degToRad(gamma),
+          'YXZ'
+        );
+        camera.quaternion.setFromEuler(euler);
+        camera.quaternion.multiply(q1);
+        camera.quaternion.multiply(q0.setFromAxisAngle(zee, 0));
+      } else {
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y = yaw;
+        camera.rotation.x = pitch;
+      }
     }
 
-    function animate() {
-      renderer.setAnimationLoop(render);
-    }
+    function animate(timestamp) {
+      requestAnimationFrame(animate);
+      updateCameraRotation();
 
-    function render(timestamp, frame) {
-      // 1. WebXR Hit-Test for placing the Arena
-      if (frame) {
-        const referenceSpace = renderer.xr.getReferenceSpace();
-        const session = renderer.xr.getSession();
-
-        if (!hitTestSourceRequested) {
-          session.requestReferenceSpace('viewer').then((viewerSpace) => {
-            session.requestHitTestSource({ space: viewerSpace }).then((source) => {
-              hitTestSource = source;
-            });
-          });
-          session.addEventListener('end', () => {
-            hitTestSourceRequested = false;
-            hitTestSource = null;
-          });
-          hitTestSourceRequested = true;
-        }
-
-        if (hitTestSource && !isArenaPlaced) {
-          const hitTestResults = frame.getHitTestResults(hitTestSource);
-          if (hitTestResults.length > 0) {
-            const hit = hitTestResults[0];
-            reticle.visible = true;
-            reticle.matrix.fromArray(hit.getPose(referenceSpace).transform.matrix);
-            statusMsg.textContent = 'Surface locked! Tap "Place Arena"';
-            placeBtn.style.display = 'block';
-          } else {
-            reticle.visible = false;
-            placeBtn.style.display = 'none';
-            statusMsg.textContent = 'Move camera slowly over a flat surface...';
-          }
-        }
+      // Update Preview Reticle 2.5 meters in front of camera before placement
+      if (!isArenaPlaced && previewReticle.visible) {
+        const forward = new THREE.Vector3();
+        camera.getWorldDirection(forward);
+        forward.y = 0;
+        if (forward.lengthSq() > 0.001) forward.normalize();
+        previewReticle.position.set(
+          camera.position.x + forward.x * 2.5,
+          0.6,
+          camera.position.z + forward.z * 2.5
+        );
       }
 
-      // 2. Animate Floating Targets
-      const time = timestamp * 0.002;
+      // Orbit Targets
+      const time = (timestamp || 0) * 0.002;
       for (let i = targets.length - 1; i >= 0; i--) {
         const t = targets[i];
         t.orbitAngle += t.orbitSpeed * 0.015;
-        t.mesh.position.x = arenaPosition.x + Math.cos(t.orbitAngle) * t.orbitRadius;
-        t.mesh.position.z = arenaPosition.z + Math.sin(t.orbitAngle) * t.orbitRadius;
-        t.mesh.position.y += Math.sin(time + t.bobOffset) * 0.0015;
+        t.mesh.position.x = arenaGroup.position.x + Math.cos(t.orbitAngle) * t.orbitRadius;
+        t.mesh.position.z = arenaGroup.position.z + Math.sin(t.orbitAngle) * t.orbitRadius;
+        t.mesh.position.y += Math.sin(time + t.bobOffset) * 0.003;
         t.mesh.rotation.y += 0.03;
-        t.mesh.rotation.x += 0.02;
       }
 
-      // 3. Move Projectiles & Check Collisions
+      // Move Projectiles & Check Hits
       for (let i = projectiles.length - 1; i >= 0; i--) {
         const p = projectiles[i];
         p.mesh.position.add(p.velocity);
@@ -540,18 +570,10 @@
         let hit = false;
         for (let j = targets.length - 1; j >= 0; j--) {
           const t = targets[j];
-          const dist = p.mesh.position.distanceTo(t.mesh.position);
-          if (dist < t.radius + 0.035) {
-            // Hit detected!
+          if (p.mesh.position.distanceTo(t.mesh.position) < t.radius + 0.08) {
             score = Math.max(0, score + t.points);
             scoreVal.textContent = score;
-
-            if (t.points > 0) {
-              playTone(t.points === 30 ? 1200 : 660, 'sine', 0.18);
-            } else {
-              playTone(150, 'sawtooth', 0.25);
-            }
-
+            playTone(t.points > 0 ? (t.points === 30 ? 1200 : 660) : 150, t.points > 0 ? 'sine' : 'sawtooth', 0.2);
             createExplosion(t.mesh.position, t.color);
             scene.remove(t.mesh);
             targets.splice(j, 1);
@@ -566,7 +588,7 @@
         }
       }
 
-      // 4. Animate Explosion Sparks
+      // Explosion Particles
       for (let i = explosions.length - 1; i >= 0; i--) {
         const ex = explosions[i];
         ex.mesh.position.add(ex.vel);
