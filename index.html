@@ -3,54 +3,148 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Markerless AR Pop-Up Wedding Card</title>
+  <title>AR Cosmic Blaster - Markerless WebAR Game</title>
   <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
     body {
       margin: 0;
       overflow: hidden;
-      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-      background-color: #111;
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background: #060608;
+      color: #fff;
     }
-    #ui-container {
+
+    /* HUD Overlay */
+    #hud {
       position: fixed;
-      bottom: 30px;
+      top: 0;
       left: 0;
       width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 20px;
+    }
+
+    /* Top Score & Timer Bar */
+    #top-bar {
+      display: none;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(11, 11, 13, 0.85);
+      border: 1px solid #222;
+      padding: 12px 20px;
+      border-radius: 50px;
+    }
+    .stat-box {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+    .stat-box span {
+      color: #ef4444;
+      font-size: 20px;
+      margin-left: 4px;
+    }
+
+    /* Center Aim Crosshair */
+    #crosshair {
+      display: none;
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 36px;
+      height: 36px;
+      transform: translate(-50%, -50%);
+      border: 2px solid rgba(255, 255, 255, 0.8);
+      border-radius: 50%;
+    }
+    #crosshair::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 6px;
+      height: 6px;
+      background: #ef4444;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    /* Bottom Controls & Status */
+    #bottom-controls {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 12px;
-      z-index: 10;
-      pointer-events: none;
+      gap: 14px;
+      margin-bottom: 15px;
     }
-    #instructions {
-      background: rgba(0, 0, 0, 0.7);
-      color: #fff;
-      padding: 10px 20px;
-      border-radius: 20px;
+    #status-msg {
+      background: rgba(11, 11, 13, 0.85);
+      padding: 10px 22px;
+      border-radius: 30px;
       font-size: 14px;
       text-align: center;
-      backdrop-filter: blur(5px);
+      border: 1px solid #262626;
     }
-    .ar-btn {
+    .game-btn {
       pointer-events: auto;
-      background: linear-gradient(135deg, #d4af37, #aa7c11);
-      color: white;
+      background: #ef4444;
+      color: #fff;
       border: none;
-      padding: 14px 28px;
-      font-size: 16px;
-      font-weight: bold;
-      border-radius: 30px;
-      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+      padding: 16px 36px;
+      font-size: 17px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      border-radius: 50px;
       cursor: pointer;
       display: none;
-      transition: transform 0.2s;
     }
-    .ar-btn:active {
-      transform: scale(0.95);
+    .game-btn:active {
+      transform: scale(0.94);
+      background: #dc2626;
+    }
+    #fire-btn {
+      width: 90px;
+      height: 90px;
+      padding: 0;
+      border-radius: 50%;
+      border: 4px solid rgba(255, 255, 255, 0.3);
+      font-size: 15px;
+    }
+
+    /* Game Over Modal */
+    #game-over {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 6, 8, 0.9);
+      z-index: 20;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      pointer-events: auto;
+    }
+    #game-over h1 {
+      margin: 0;
+      font-size: 32px;
+      color: #ef4444;
+    }
+    #final-score {
+      font-size: 24px;
+      font-weight: bold;
     }
   </style>
-  <!-- Import Map for Three.js -->
+
   <script type="importmap">
     {
       "imports": {
@@ -62,10 +156,25 @@
 </head>
 <body>
 
-  <div id="ui-container">
-    <div id="instructions">Tap "Start AR" below to begin</div>
-    <button id="place-btn" class="ar-btn">📍 Place Invitation</button>
-    <button id="animate-btn" class="ar-btn">✨ Open / Close Card</button>
+  <div id="hud">
+    <div id="top-bar">
+      <div class="stat-box">SCORE: <span id="score-val">0</span></div>
+      <div class="stat-box">TIME: <span id="time-val">45</span>s</div>
+    </div>
+
+    <div id="crosshair"></div>
+
+    <div id="bottom-controls">
+      <div id="status-msg">Tap "START AR" below to launch camera</div>
+      <button id="place-btn" class="game-btn">Place Arena</button>
+      <button id="fire-btn" class="game-btn">FIRE</button>
+    </div>
+  </div>
+
+  <div id="game-over">
+    <h1>TIME'S UP!</h1>
+    <div id="final-score">Final Score: 0</div>
+    <button id="restart-btn" class="game-btn" style="display:block;">Play Again</button>
   </div>
 
   <script type="module">
@@ -73,48 +182,75 @@
     import { ARButton } from 'three/addons/webxr/ARButton.js';
 
     let camera, scene, renderer;
-    let controller;
     let reticle;
     let hitTestSource = null;
     let hitTestSourceRequested = false;
 
-    // Pop-up card groups for animation
-    let cardGroup;
-    let backFlapPivot;
-    let popUpElementsGroup;
-    let particles;
-    let isCardPlaced = false;
-    let isCardOpen = false;
-    let openProgress = 0; // 0 = closed, 1 = fully open
+    // Game State
+    let arenaGroup;
+    let arenaPosition = new THREE.Vector3();
+    let isArenaPlaced = false;
+    let isPlaying = false;
+    let score = 0;
+    let timeLeft = 45;
+    let timerInterval = null;
+    let spawnInterval = null;
 
-    const instructions = document.getElementById('instructions');
+    const targets = [];
+    const projectiles = [];
+    const explosions = [];
+
+    // Audio Synthesizer (Zero external audio files needed)
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playTone(freq, type, duration, vol = 0.15) {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.3, audioCtx.currentTime + duration);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    }
+
+    // UI Elements
+    const topBar = document.getElementById('top-bar');
+    const scoreVal = document.getElementById('score-val');
+    const timeVal = document.getElementById('time-val');
+    const crosshair = document.getElementById('crosshair');
+    const statusMsg = document.getElementById('status-msg');
     const placeBtn = document.getElementById('place-btn');
-    const animateBtn = document.getElementById('animate-btn');
+    const fireBtn = document.getElementById('fire-btn');
+    const gameOverScreen = document.getElementById('game-over');
+    const finalScoreEl = document.getElementById('final-score');
+    const restartBtn = document.getElementById('restart-btn');
 
     init();
     animate();
 
     function init() {
       scene = new THREE.Scene();
-
       camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 20);
 
       // Lighting
-      const ambientLight = new THREE.AmbientLight(0xffffff, 1.2);
-      scene.add(ambientLight);
-
-      const dirLight = new THREE.DirectionalLight(0xfff5e0, 1.5);
-      dirLight.position.set(1, 3, 2);
+      const ambient = new THREE.AmbientLight(0xffffff, 1.0);
+      scene.add(ambient);
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
+      dirLight.position.set(2, 4, 2);
       scene.add(dirLight);
 
-      // WebGL Renderer with WebXR enabled
+      // Renderer
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       renderer.setPixelRatio(window.devicePixelRatio);
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.xr.enabled = true;
       document.body.appendChild(renderer.domElement);
 
-      // Add WebXR AR Button with Hit-Test feature
+      // WebXR AR Button
       const arButton = ARButton.createButton(renderer, {
         requiredFeatures: ['hit-test'],
         optionalFeatures: ['dom-overlay'],
@@ -122,169 +258,220 @@
       });
       document.body.appendChild(arButton);
 
-      // Session Start / End Listeners
       renderer.xr.addEventListener('sessionstart', () => {
-        instructions.textContent = 'Move your phone slowly to detect a flat surface...';
+        statusMsg.textContent = 'Scan a flat surface (floor or table)...';
       });
 
       renderer.xr.addEventListener('sessionend', () => {
-        instructions.textContent = 'AR Session Ended';
+        stopGame();
+        isArenaPlaced = false;
         placeBtn.style.display = 'none';
-        animateBtn.style.display = 'none';
-        isCardPlaced = false;
+        fireBtn.style.display = 'none';
+        topBar.style.display = 'none';
+        crosshair.style.display = 'none';
+        statusMsg.style.display = 'block';
+        statusMsg.textContent = 'AR Session Ended';
       });
 
-      // Target Reticle (Ring shown on detected surfaces)
+      // Surface Placement Reticle
       reticle = new THREE.Mesh(
-        new THREE.RingGeometry(0.08, 0.11, 32).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color: 0xd4af37 })
+        new THREE.RingGeometry(0.12, 0.16, 32).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xef4444 })
       );
       reticle.matrixAutoUpdate = false;
       reticle.visible = false;
       scene.add(reticle);
 
-      // Build the 3D Pop-Up Card (Hidden until placed)
-      buildPopUpCard();
+      // Build Arena Base
+      arenaGroup = new THREE.Group();
+      arenaGroup.visible = false;
+      const baseRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.35, 0.38, 48).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
+      );
+      const innerGrid = new THREE.Mesh(
+        new THREE.CircleGeometry(0.35, 32).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.12 })
+      );
+      arenaGroup.add(baseRing, innerGrid);
+      scene.add(arenaGroup);
 
-      // Place Button Click Handler
-      placeBtn.addEventListener('click', () => {
-        if (reticle.visible) {
-          cardGroup.position.setFromMatrixPosition(reticle.matrix);
-          // Face the card toward the user's camera horizontally
-          const cameraPos = new THREE.Vector3();
-          camera.getWorldPosition(cameraPos);
-          cardGroup.lookAt(cameraPos.x, cardGroup.position.y, cameraPos.z);
-
-          cardGroup.visible = true;
-          isCardPlaced = true;
-          isCardOpen = true; // Auto-open on placement
-
-          reticle.visible = false;
-          placeBtn.style.display = 'none';
-          animateBtn.style.display = 'block';
-          instructions.textContent = 'Tap button to replay pop-up animation';
-        }
-      });
-
-      // Toggle Open/Close Animation
-      animateBtn.addEventListener('click', () => {
-        isCardOpen = !isCardOpen;
+      // Event Listeners
+      placeBtn.addEventListener('click', placeArenaAndStart);
+      fireBtn.addEventListener('click', shootProjectile);
+      restartBtn.addEventListener('click', () => {
+        gameOverScreen.style.display = 'none';
+        startGameLoop();
       });
 
       window.addEventListener('resize', onWindowResize);
     }
 
-    function buildPopUpCard() {
-      cardGroup = new THREE.Group();
-      cardGroup.visible = false;
-      scene.add(cardGroup);
+    function placeArenaAndStart() {
+      if (!reticle.visible) return;
+      arenaPosition.setFromMatrixPosition(reticle.matrix);
+      arenaGroup.position.copy(arenaPosition);
+      arenaGroup.visible = true;
 
-      const cardWidth = 0.28;
-      const cardDepth = 0.22;
+      isArenaPlaced = true;
+      reticle.visible = false;
+      placeBtn.style.display = 'none';
+      statusMsg.style.display = 'none';
 
-      // 1. Base Card (Bottom half)
-      const baseGeo = new THREE.BoxGeometry(cardWidth, 0.005, cardDepth);
-      const baseMat = new THREE.MeshStandardMaterial({ color: 0xfef9e7, roughness: 0.6 });
-      const baseMesh = new THREE.Mesh(baseGeo, baseMat);
-      baseMesh.position.set(0, 0.0025, 0);
-      cardGroup.add(baseMesh);
+      topBar.style.display = 'flex';
+      crosshair.style.display = 'block';
+      fireBtn.style.display = 'block';
 
-      // Decorative Gold Border on Base
-      const borderGeo = new THREE.PlaneGeometry(cardWidth - 0.02, cardDepth - 0.02);
-      const borderMat = new THREE.MeshStandardMaterial({ color: 0x0e3b43, roughness: 0.4 });
-      const borderMesh = new THREE.Mesh(borderGeo, borderMat);
-      borderMesh.rotation.x = -Math.PI / 2;
-      borderMesh.position.y = 0.006;
-      cardGroup.add(borderMesh);
+      startGameLoop();
+    }
 
-      // 2. Hinged Back Flap (Folds open from 0 to 90 degrees)
-      backFlapPivot = new THREE.Group();
-      backFlapPivot.position.set(0, 0.005, -cardDepth / 2);
-      cardGroup.add(backFlapPivot);
+    function startGameLoop() {
+      // Clear previous objects
+      targets.forEach(t => scene.remove(t.mesh));
+      targets.length = 0;
 
-      const flapGeo = new THREE.BoxGeometry(cardWidth, cardDepth, 0.005);
-      const flapMat = new THREE.MeshStandardMaterial({ color: 0x0a2e36, roughness: 0.5 });
-      const flapMesh = new THREE.Mesh(flapGeo, flapMat);
-      flapMesh.position.set(0, cardDepth / 2, 0);
-      backFlapPivot.add(flapMesh);
+      score = 0;
+      timeLeft = 45;
+      scoreVal.textContent = score;
+      timeVal.textContent = timeLeft;
+      isPlaying = true;
 
-      // Gold Archway inside the Back Flap
-      const archGeo = new THREE.TorusGeometry(0.08, 0.008, 12, 32, Math.PI);
-      const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.7, roughness: 0.2 });
-      const archMesh = new THREE.Mesh(archGeo, goldMat);
-      archMesh.position.set(0, 0.11, 0.006);
-      flapMesh.add(archMesh);
+      playTone(520, 'sine', 0.2);
 
-      // Start folded flat
-      backFlapPivot.rotation.x = Math.PI / 2;
+      // Spawn initial targets
+      for (let i = 0; i < 4; i++) spawnTarget();
 
-      // 3. Pop-Up 3D Elements (Couple + Decor that rise when opened)
-      popUpElementsGroup = new THREE.Group();
-      popUpElementsGroup.position.set(0, 0.006, -0.02);
-      popUpElementsGroup.scale.set(0.01, 0.01, 0.01); // Starts flat
-      cardGroup.add(popUpElementsGroup);
+      clearInterval(spawnInterval);
+      spawnInterval = setInterval(() => {
+        if (isPlaying && targets.length < 7) {
+          spawnTarget();
+        }
+      }, 1100);
 
-      // Groom (Stylized 3D Figure)
-      const groomGroup = new THREE.Group();
-      groomGroup.position.set(-0.035, 0, 0);
-      const groomBody = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.014, 0.018, 0.075, 16),
-        new THREE.MeshStandardMaterial({ color: 0x102a43 })
-      );
-      groomBody.position.y = 0.0375;
-      const groomHead = new THREE.Mesh(
-        new THREE.SphereGeometry(0.013, 16, 16),
-        new THREE.MeshStandardMaterial({ color: 0xf1c27d })
-      );
-      groomHead.position.y = 0.088;
-      groomGroup.add(groomBody, groomHead);
-      popUpElementsGroup.add(groomGroup);
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        if (!isPlaying) return;
+        timeLeft--;
+        timeVal.textContent = timeLeft;
+        if (timeLeft <= 0) {
+          endGame();
+        }
+      }, 1000);
+    }
 
-      // Bride (Stylized 3D Figure with Lehenga Skirt)
-      const brideGroup = new THREE.Group();
-      brideGroup.position.set(0.035, 0, 0);
-      const brideSkirt = new THREE.Mesh(
-        new THREE.ConeGeometry(0.028, 0.07, 20),
-        new THREE.MeshStandardMaterial({ color: 0x1d3557 })
-      );
-      brideSkirt.position.y = 0.035;
-      const brideHead = new THREE.Mesh(
-        new THREE.SphereGeometry(0.012, 16, 16),
-        new THREE.MeshStandardMaterial({ color: 0xf1c27d })
-      );
-      brideHead.position.y = 0.082;
-      brideGroup.add(brideSkirt, brideHead);
-      popUpElementsGroup.add(brideGroup);
+    function stopGame() {
+      isPlaying = false;
+      clearInterval(timerInterval);
+      clearInterval(spawnInterval);
+    }
 
-      // Festive Marigold / Decor Pillars on Left
-      const decorColors = [0xffbe0b, 0xfb5607, 0xff006e];
-      decorColors.forEach((col, idx) => {
-        const pot = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.012, 0.009, 0.02, 12),
-          new THREE.MeshStandardMaterial({ color: col })
-        );
-        pot.position.set(-0.08 + idx * 0.015, 0.01, 0.035);
-        popUpElementsGroup.add(pot);
-      });
+    function endGame() {
+      stopGame();
+      playTone(200, 'sawtooth', 0.5);
+      finalScoreEl.textContent = `Final Score: ${score}`;
+      gameOverScreen.style.display = 'flex';
+    }
 
-      // 4. Floating Sparkle Particles
-      const particleCount = 40;
-      const particleGeo = new THREE.BufferGeometry();
-      const positions = new Float32Array(particleCount * 3);
-      for (let i = 0; i < particleCount * 3; i += 3) {
-        positions[i] = (Math.random() - 0.5) * 0.25;
-        positions[i + 1] = Math.random() * 0.22 + 0.02;
-        positions[i + 2] = (Math.random() - 0.5) * 0.20;
+    function spawnTarget() {
+      // Target Types: 0 = Standard Cyan (+10), 1 = Gold Bonus (+30), 2 = Red Hazard (-15)
+      const rand = Math.random();
+      let type = 0;
+      let color = 0x06b6d4;
+      let radius = 0.065;
+      let points = 10;
+
+      if (rand > 0.78) {
+        type = 1; // Gold
+        color = 0xfacc15;
+        radius = 0.048;
+        points = 30;
+      } else if (rand > 0.58) {
+        type = 2; // Red Mine
+        color = 0xef4444;
+        radius = 0.06;
+        points = -15;
       }
-      particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      const particleMat = new THREE.PointsMaterial({
-        color: 0xffe066,
-        size: 0.008,
-        transparent: true,
-        opacity: 0.9
+
+      const geo = type === 2
+        ? new THREE.OctahedronGeometry(radius, 0)
+        : new THREE.IcosahedronGeometry(radius, 1);
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: color,
+        emissive: color,
+        emissiveIntensity: 0.4,
+        roughness: 0.2,
+        metalness: 0.5
       });
-      particles = new THREE.Points(particleGeo, particleMat);
-      popUpElementsGroup.add(particles);
+
+      const mesh = new THREE.Mesh(geo, mat);
+
+      // Position above the placed arena
+      const angle = Math.random() * Math.PI * 2;
+      const dist = Math.random() * 0.35;
+      mesh.position.set(
+        arenaPosition.x + Math.cos(angle) * dist,
+        arenaPosition.y + 0.15 + Math.random() * 0.45,
+        arenaPosition.z + Math.sin(angle) * dist
+      );
+
+      scene.add(mesh);
+
+      targets.push({
+        mesh,
+        radius,
+        points,
+        color,
+        orbitAngle: angle,
+        orbitRadius: dist,
+        orbitSpeed: (Math.random() - 0.5) * 2.2,
+        bobOffset: Math.random() * Math.PI * 2
+      });
+    }
+
+    function shootProjectile() {
+      if (!isPlaying) return;
+
+      playTone(880, 'triangle', 0.12, 0.12);
+
+      const projGeo = new THREE.SphereGeometry(0.018, 12, 12);
+      const projMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const mesh = new THREE.Mesh(projGeo, projMat);
+
+      // Start from camera position
+      const camPos = new THREE.Vector3();
+      const camDir = new THREE.Vector3();
+      camera.getWorldPosition(camPos);
+      camera.getWorldDirection(camDir);
+
+      mesh.position.copy(camPos).addScaledVector(camDir, 0.1);
+      scene.add(mesh);
+
+      projectiles.push({
+        mesh,
+        velocity: camDir.multiplyScalar(0.07),
+        life: 60
+      });
+    }
+
+    function createExplosion(pos, color) {
+      for (let i = 0; i < 10; i++) {
+        const spark = new THREE.Mesh(
+          new THREE.BoxGeometry(0.015, 0.015, 0.015),
+          new THREE.MeshBasicMaterial({ color })
+        );
+        spark.position.copy(pos);
+        scene.add(spark);
+        explosions.push({
+          mesh: spark,
+          vel: new THREE.Vector3(
+            (Math.random() - 0.5) * 0.03,
+            (Math.random() - 0.5) * 0.03,
+            (Math.random() - 0.5) * 0.03
+          ),
+          life: 20
+        });
+      }
     }
 
     function onWindowResize() {
@@ -298,11 +485,11 @@
     }
 
     function render(timestamp, frame) {
+      // 1. WebXR Hit-Test for placing the Arena
       if (frame) {
         const referenceSpace = renderer.xr.getReferenceSpace();
         const session = renderer.xr.getSession();
 
-        // Request Hit-Test Source once per AR session
         if (!hitTestSourceRequested) {
           session.requestReferenceSpace('viewer').then((viewerSpace) => {
             session.requestHitTestSource({ space: viewerSpace }).then((source) => {
@@ -316,39 +503,78 @@
           hitTestSourceRequested = true;
         }
 
-        // Perform Surface Hit-Test before card is placed
-        if (hitTestSource && !isCardPlaced) {
+        if (hitTestSource && !isArenaPlaced) {
           const hitTestResults = frame.getHitTestResults(hitTestSource);
           if (hitTestResults.length > 0) {
             const hit = hitTestResults[0];
             reticle.visible = true;
             reticle.matrix.fromArray(hit.getPose(referenceSpace).transform.matrix);
-
-            instructions.textContent = 'Surface found! Tap "Place Invitation"';
+            statusMsg.textContent = 'Surface locked! Tap "Place Arena"';
             placeBtn.style.display = 'block';
           } else {
             reticle.visible = false;
             placeBtn.style.display = 'none';
-            instructions.textContent = 'Point camera at a flat table or floor...';
+            statusMsg.textContent = 'Move camera slowly over a flat surface...';
           }
         }
       }
 
-      // Smooth Pop-Up Card Open/Close Animation
-      if (isCardPlaced) {
-        const target = isCardOpen ? 1 : 0;
-        openProgress += (target - openProgress) * 0.08;
+      // 2. Animate Floating Targets
+      const time = timestamp * 0.002;
+      for (let i = targets.length - 1; i >= 0; i--) {
+        const t = targets[i];
+        t.orbitAngle += t.orbitSpeed * 0.015;
+        t.mesh.position.x = arenaPosition.x + Math.cos(t.orbitAngle) * t.orbitRadius;
+        t.mesh.position.z = arenaPosition.z + Math.sin(t.orbitAngle) * t.orbitRadius;
+        t.mesh.position.y += Math.sin(time + t.bobOffset) * 0.0015;
+        t.mesh.rotation.y += 0.03;
+        t.mesh.rotation.x += 0.02;
+      }
 
-        // Hinge back flap from flat (PI/2) to upright (0)
-        backFlapPivot.rotation.x = (1 - openProgress) * (Math.PI / 2);
+      // 3. Move Projectiles & Check Collisions
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const p = projectiles[i];
+        p.mesh.position.add(p.velocity);
+        p.life--;
 
-        // Scale up 3D couple and decor smoothly as flap opens
-        const popScale = Math.max(0.01, openProgress);
-        popUpElementsGroup.scale.set(popScale, popScale, popScale);
+        let hit = false;
+        for (let j = targets.length - 1; j >= 0; j--) {
+          const t = targets[j];
+          const dist = p.mesh.position.distanceTo(t.mesh.position);
+          if (dist < t.radius + 0.035) {
+            // Hit detected!
+            score = Math.max(0, score + t.points);
+            scoreVal.textContent = score;
 
-        // Gentle sparkle rotation
-        if (particles && openProgress > 0.5) {
-          particles.rotation.y += 0.01;
+            if (t.points > 0) {
+              playTone(t.points === 30 ? 1200 : 660, 'sine', 0.18);
+            } else {
+              playTone(150, 'sawtooth', 0.25);
+            }
+
+            createExplosion(t.mesh.position, t.color);
+            scene.remove(t.mesh);
+            targets.splice(j, 1);
+            hit = true;
+            break;
+          }
+        }
+
+        if (hit || p.life <= 0) {
+          scene.remove(p.mesh);
+          projectiles.splice(i, 1);
+        }
+      }
+
+      // 4. Animate Explosion Sparks
+      for (let i = explosions.length - 1; i >= 0; i--) {
+        const ex = explosions[i];
+        ex.mesh.position.add(ex.vel);
+        ex.mesh.scale.multiplyScalar(0.9);
+        ex.life--;
+        if (ex.life <= 0) {
+          scene.remove(ex.mesh);
+          explosions.splice(i, 1);
         }
       }
 
